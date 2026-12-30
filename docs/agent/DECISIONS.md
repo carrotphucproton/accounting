@@ -28,3 +28,4 @@ Chỉ ghi các quyết định tự chủ không ảnh hưởng kết quả nghi
 | 2026-12-30 | P1.5 fix | Giới hạn hidden cols/rows và trả `ING-2004` khi vượt | Chặn XML khai báo hidden range khổng lồ |
 | 2026-12-30 | P1.5 fix | Hash SHA-256 streaming bằng `Sha256Hasher` | Không nạp cả file lớn vào bộ nhớ |
 | 2026-12-30 | P1.5 fix | Ghi nhận `f64` không giữ số nguyên 17 chữ số; fixture `x03_precision.xlsx` | Chuyển quyết định xử lý precision cho P1.6/P2.1, không che giấu |
+| 2026-12-30 | P1.5 | Kiểm tra độc lập kết luận P1.5 ĐẠT tại `ed6ba1a`; sửa câu chữ lỗi ZIP ≥65535 entry | Tránh gây hiểu nhầm là ZIP64 bị cấm hoàn toàn; mã `ING-2004` đúng |

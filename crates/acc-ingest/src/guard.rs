@@ -241,7 +241,7 @@ fn preflight_zip(file: &mut File, len: u64, limits: &Limits) -> Result<(), Inges
         )?));
     if entries == 0xFFFF {
         return Err(IngestError::Limit(
-            "zip64 archives are not supported".into(),
+            "zip central directory has 65535 or more entries".into(),
         ));
     }
     if entries > limits.max_zip_entries {

@@ -12,7 +12,10 @@ Cập nhật: 2026-12-30.
 | P1.3b | Lock file, verify khi mở, read-only fallback, audit head | `83d3db5` |
 | P1.4 | Task orchestrator + logging, panic hook an toàn (P1.5) | `4946dba` |
 | P1.5 | File guard, streaming reader XLSX/XLS, hidden metadata pass, fuzz targets | `cc0c09d` |
-| P1.5 fix | Sửa 9 điểm kiểm tra độc lập: guard trên temp copy, preflight ZIP, hash streaming, xmlmeta theo rel, verify hash khi đọc, cảnh báo capability, giới hạn sheet/hidden, fixture + test | xem commit P1.5 fix |
+| P1.5 fix | Sửa 9 điểm kiểm tra độc lập: guard trên temp copy, preflight ZIP, hash streaming, xmlmeta theo rel, verify hash khi đọc, cảnh báo capability, giới hạn sheet/hidden, fixture + test | `ed6ba1a` |
+
+## Kết luận kiểm tra độc lập
+- **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
 - **P1.5b**: write API ép mọi thay đổi dữ liệu kèm audit event ở mức kiểu (không dựa vào quy ước); cần compile-fail test không có audit. Sau đó mới P1.6.
@@ -41,6 +44,7 @@ Cập nhật: 2026-12-30.
   - Hidden rows/cols chỉ có cho OOXML; `.xls` không có và reader trả cảnh báo `ING-W001` (hidden) + `ING-W002` (styles).
   - `.xls` đọc bằng range calamine trong bộ nhớ, không streaming cell; `.xls` mã hoá CFB trả `ING-2003`.
   - Guard chấp nhận OLE `.xls` mã hoá ở bước magic/size (không thể phát hiện nếu chưa parse BIFF); reader trả `ING-2003`. Guard có `max_sheets` mặc định 1000, kiểm tra trên bản copy tạm, preflight EOCD trước `ZipArchive`.
+  - Thông báo lỗi ZIP khi central directory có ≥65535 entry đã sửa thành "zip central directory has 65535 or more entries" (mã `ING-2004` giữ nguyên; ZIP64 chưa hỗ trợ).
   - `RawValue::Number` là `f64`: số nguyên 17 chữ số `12345678901234567` bị đọc thành `12345678901234568.0` (fixture `x03_precision.xlsx`). P1.6/P2.1 cần chốt cách xử lý (đọc text gốc từ XML hoặc cảnh báo mất chính xác) trước khi normalize tiền/giá trị lớn.
   - Formula thiếu cache mới dừng ở `CachedState::Absent`; chuyển thành `Invalid(NoCachedValue)` ở bước normalize/P1.6.
   - Test `large_200k` giữ toàn bộ RawCell trong bộ nhớ test và mất ~2 phút.
