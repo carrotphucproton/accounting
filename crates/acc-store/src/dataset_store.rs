@@ -248,6 +248,18 @@ impl ProjectStore {
         })
     }
 
+    pub fn dataset_exists(&self, dataset: DatasetId) -> Result<bool, StoreError> {
+        let found: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM dataset WHERE id = ?1",
+                params![dataset.0.to_string()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(found.is_some())
+    }
+
     pub fn dataset_page(
         &self,
         dataset: DatasetId,

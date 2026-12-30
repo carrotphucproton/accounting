@@ -167,6 +167,7 @@ impl IpcError {
     }
 }
 
+#[derive(Clone)]
 struct TicketEntry {
     path: PathBuf,
 }
@@ -231,18 +232,26 @@ impl Desktop {
             .session
             .as_mut()
             .ok_or_else(|| IpcError::new("USR-1000", "error.project.not_open"))?;
-        let mut paths = Vec::new();
+        if tickets.is_empty() {
+            return Err(IpcError::new("USR-1000", "error.ticket.empty"));
+        }
+        let mut entries = Vec::with_capacity(tickets.len());
         for ticket in tickets {
             let entry = self
                 .tickets
-                .remove(ticket)
+                .get(ticket)
+                .cloned()
                 .ok_or_else(|| IpcError::new("USR-1000", "error.ticket.unknown"))?;
-            paths.push(entry.path);
+            entries.push(entry);
         }
-        if paths.is_empty() {
-            return Err(IpcError::new("USR-1000", "error.ticket.empty"));
+        let paths: Vec<PathBuf> = entries.iter().map(|entry| entry.path.clone()).collect();
+        let result = session.import_files(&paths).map_err(IpcError::from_service);
+        if result.is_ok() {
+            for ticket in tickets {
+                self.tickets.remove(ticket);
+            }
         }
-        session.import_files(&paths).map_err(IpcError::from_service)
+        result
     }
 
     pub fn sources(&self) -> Result<Vec<SourceDto>, IpcError> {
@@ -560,5 +569,76 @@ mod tests {
             "extra": 1
         });
         assert!(serde_json::from_value::<ImportConfirmInput>(confirm).is_err());
+    }
+
+    fn base_spec() -> serde_json::Value {
+        serde_json::json!({
+            "dataset": "00000000-0000-0000-0000-000000000001",
+            "sheet": "00000000-0000-0000-0000-000000000002",
+            "region": {"start_row": 0, "start_col": 0, "end_row": 1, "end_col": 0},
+            "header_row": 0,
+            "data_start_row": 1,
+            "total_rows": [],
+            "date_1904": false,
+            "columns": [{
+                "source_col": 0,
+                "header": "A",
+                "logical": "text",
+                "norm": {
+                    "profile": "strict",
+                    "profile_version": 1,
+                    "date_pattern": null,
+                    "decimal_separator": null,
+                    "grouping_separator": null,
+                    "strip_leading_zeros": false,
+                    "currency": null
+                }
+            }]
+        })
+    }
+
+    #[test]
+    fn nested_spec_fields_reject_unknown_fields() {
+        let mut column_extra = base_spec();
+        if let Some(column) = column_extra
+            .get_mut("columns")
+            .and_then(|v| v.get_mut(0))
+            .and_then(|v| v.as_object_mut())
+        {
+            column.insert("extra".into(), serde_json::json!(1));
+        }
+        let input = serde_json::json!({
+            "sheetId": "00000000-0000-0000-0000-000000000002",
+            "spec": column_extra
+        });
+        assert!(serde_json::from_value::<ImportConfirmInput>(input).is_err());
+
+        let mut norm_extra = base_spec();
+        if let Some(norm) = norm_extra
+            .get_mut("columns")
+            .and_then(|v| v.get_mut(0))
+            .and_then(|v| v.get_mut("norm"))
+            .and_then(|v| v.as_object_mut())
+        {
+            norm.insert("extra".into(), serde_json::json!(1));
+        }
+        let input = serde_json::json!({
+            "sheetId": "00000000-0000-0000-0000-000000000002",
+            "spec": norm_extra
+        });
+        assert!(serde_json::from_value::<ImportConfirmInput>(input).is_err());
+
+        let mut region_extra = base_spec();
+        if let Some(region) = region_extra
+            .get_mut("region")
+            .and_then(|v| v.as_object_mut())
+        {
+            region.insert("extra".into(), serde_json::json!(1));
+        }
+        let input = serde_json::json!({
+            "sheetId": "00000000-0000-0000-0000-000000000002",
+            "spec": region_extra
+        });
+        assert!(serde_json::from_value::<ImportConfirmInput>(input).is_err());
     }
 }

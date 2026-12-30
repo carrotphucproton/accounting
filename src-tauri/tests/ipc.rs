@@ -92,14 +92,20 @@ fn import_preview_confirm_and_reopen_project() {
         date_1904: false,
         columns,
     };
-    let confirm_task = match desktop.confirm(&ImportConfirmInput {
+    let confirm_input = ImportConfirmInput {
         sheet_id: sheet.sheet_id.clone(),
         spec,
-    }) {
+    };
+    let confirm_task = match desktop.confirm(&confirm_input) {
         Ok(t) => t,
         Err(e) => panic!("confirm: {:?}", e.code),
     };
     assert!(!confirm_task.is_empty());
+    let duplicate = desktop.confirm(&confirm_input);
+    assert!(duplicate.is_err());
+    if let Err(err) = duplicate {
+        assert_eq!(err.code, "USR-1001");
+    }
     let page = match desktop.dataset_page(&DatasetPageInput {
         dataset_id: DatasetId::from_u128(901).0.to_string(),
         revision: 0,
@@ -157,4 +163,84 @@ fn forged_or_reused_ticket_is_rejected() {
     assert!(desktop.import_start(std::slice::from_ref(&ticket)).is_ok());
     let reused = desktop.import_start(&[ticket]);
     assert!(reused.is_err());
+}
+
+#[test]
+fn import_failure_keeps_tickets_and_leaves_no_sources() {
+    let dir = match tempfile::tempdir() {
+        Ok(d) => d,
+        Err(e) => panic!("tempdir: {e}"),
+    };
+    let mut desktop = Desktop::new(dir.path());
+    if let Err(e) = desktop.create_project("demo") {
+        panic!("create project: {:?}", e.code);
+    }
+    let tickets =
+        match desktop.add_paths(&[sample("edge_cases.xlsx"), sample("broken_not_excel.xlsx")]) {
+            Ok(t) => t,
+            Err(e) => panic!("tickets: {:?}", e.code),
+        };
+    let ids: Vec<String> = tickets.iter().map(|t| t.ticket.clone()).collect();
+    assert!(desktop.import_start(&ids).is_err());
+    let sources = match desktop.sources() {
+        Ok(s) => s,
+        Err(e) => panic!("sources: {:?}", e.code),
+    };
+    assert!(sources.is_empty(), "failed import must not keep sources");
+    let good_ticket = tickets
+        .first()
+        .map(|t| t.ticket.clone())
+        .unwrap_or_default();
+    assert!(desktop.import_start(&[good_ticket]).is_ok());
+    let sources = match desktop.sources() {
+        Ok(s) => s,
+        Err(e) => panic!("sources after retry: {:?}", e.code),
+    };
+    assert_eq!(sources.len(), 1);
+}
+
+#[test]
+fn sheet_preview_slices_cached_cells_fast() {
+    let dir = match tempfile::tempdir() {
+        Ok(d) => d,
+        Err(e) => panic!("tempdir: {e}"),
+    };
+    let mut desktop = Desktop::new(dir.path());
+    if let Err(e) = desktop.create_project("demo") {
+        panic!("create project: {:?}", e.code);
+    }
+    let tickets = match desktop.add_paths(&[sample("hoadon_A.xlsx")]) {
+        Ok(t) => t,
+        Err(e) => panic!("tickets: {:?}", e.code),
+    };
+    let ids: Vec<String> = tickets.iter().map(|t| t.ticket.clone()).collect();
+    if let Err(e) = desktop.import_start(&ids) {
+        panic!("import: {:?}", e.code);
+    }
+    let sources = match desktop.sources() {
+        Ok(s) => s,
+        Err(e) => panic!("sources: {:?}", e.code),
+    };
+    let sheet_id = sources
+        .first()
+        .and_then(|s| s.sheets.first())
+        .map(|s| s.sheet_id.clone())
+        .unwrap_or_default();
+    let input = acc_desktop::SheetPreviewInput {
+        sheet_id,
+        req: PageReqInput {
+            offset: 0,
+            limit: 5,
+        },
+    };
+    let start = std::time::Instant::now();
+    for _ in 0..2000 {
+        if desktop.sheet_preview(&input).is_err() {
+            panic!("preview failed");
+        }
+    }
+    assert!(
+        start.elapsed().as_secs() < 2,
+        "repeated page preview too slow"
+    );
 }

@@ -86,6 +86,7 @@ struct SourceSession {
     stored: StoredSource,
     workbook: acc_ingest::RawWorkbook,
     sheet_ids: HashMap<String, String>,
+    preview_cells: HashMap<String, Vec<PreviewCell>>,
     reports: Vec<acc_ingest::SheetReport>,
     warnings: Vec<&'static str>,
 }
@@ -170,6 +171,8 @@ impl ProjectSession {
 
     pub fn import_files(&mut self, paths: &[PathBuf]) -> Result<String, ServiceError> {
         let limits = Limits::default();
+        let mut staged_sources = Vec::new();
+        let mut staged_sheets = Vec::new();
         for path in paths {
             let stored = guard_and_store(path, &self.dirs, &limits)?;
             let reader = reader_for(stored.format);
@@ -178,25 +181,45 @@ impl ProjectSession {
             let workbook = sink.into_workbook();
             let source_id = new_id();
             let mut sheet_ids = HashMap::new();
+            let mut preview_cells = HashMap::new();
             for sheet in &workbook.sheets {
                 let sid = new_id();
                 sheet_ids.insert(sid.clone(), sheet.meta.name.clone());
-                self.sheets.insert(sid, sheet.meta.name.clone());
+                staged_sheets.push((sid.clone(), sheet.meta.name.clone()));
+                let mut cells: Vec<PreviewCell> = sheet
+                    .cells
+                    .iter()
+                    .map(|cell| PreviewCell {
+                        row: cell.row,
+                        col: cell.col,
+                        value: preview_value(&cell.value),
+                        formula: cell.formula.as_ref().map(|f| f.text.to_string()),
+                    })
+                    .collect();
+                cells.sort_by_key(|c| (c.row, c.col));
+                preview_cells.insert(sid, cells);
             }
             let mut warnings = Vec::new();
             for warning in &report.warnings {
                 warnings.push(warning.code());
             }
-            self.sources.insert(
-                source_id.clone(),
+            staged_sources.push((
+                source_id,
                 SourceSession {
                     stored,
                     workbook,
                     sheet_ids,
+                    preview_cells,
                     reports: report.sheets,
                     warnings,
                 },
-            );
+            ));
+        }
+        for (id, name) in staged_sheets {
+            self.sheets.insert(id, name);
+        }
+        for (id, source) in staged_sources {
+            self.sources.insert(id, source);
         }
         let task_id = new_id();
         self.tasks.insert(task_id.clone(), "succeeded".into());
@@ -268,20 +291,13 @@ impl ProjectSession {
         sheet_id: &str,
         req: PageReq,
     ) -> Result<Page<PreviewCell>, ServiceError> {
-        let (_, sheet) = self
+        let (source, _) = self
             .sheet_by_id(sheet_id)
             .ok_or_else(|| ServiceError::new("USR-1000", "error.sheet.not_found"))?;
-        let mut cells: Vec<PreviewCell> = sheet
-            .cells
-            .iter()
-            .map(|cell| PreviewCell {
-                row: cell.row,
-                col: cell.col,
-                value: preview_value(&cell.value),
-                formula: cell.formula.as_ref().map(|f| f.text.to_string()),
-            })
-            .collect();
-        cells.sort_by_key(|c| (c.row, c.col));
+        let cells = source
+            .preview_cells
+            .get(sheet_id)
+            .ok_or_else(|| ServiceError::new("USR-1000", "error.sheet.not_found"))?;
         let total = u64::try_from(cells.len())
             .map_err(|_| ServiceError::new("INT-9000", "error.internal"))?;
         let offset = usize::try_from(req.offset).unwrap_or(0);
@@ -305,6 +321,9 @@ impl ProjectSession {
     }
 
     pub fn confirm_table(&mut self, spec: &TableSpec) -> Result<String, ServiceError> {
+        if self.store.dataset_exists(spec.dataset)? {
+            return Err(ServiceError::new("USR-1001", "error.dataset.duplicate"));
+        }
         let (source_hash, dataset) = {
             let (source, sheet) = self
                 .sheet_by_id(&spec.sheet.0.to_string())

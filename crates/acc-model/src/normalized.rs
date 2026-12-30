@@ -63,6 +63,7 @@ pub struct Trace {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NormSpec {
     pub profile: ProfileId,
     pub profile_version: u32,

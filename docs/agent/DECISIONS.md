@@ -49,3 +49,9 @@ Chỉ ghi các quyết định tự chủ không ảnh hưởng kết quả nghi
 | 2026-12-30 | P1.7 | IPC DTO dùng camelCase + `deny_unknown_fields`; `PageDto.total` là string; lỗi map sang `IpcError` | Theo ADR-13 và MODULE_CONTRACTS section 6 |
 | 2026-12-30 | P1.7 | `import_start`/`import_confirm` thin slice chạy đồng bộ, tạo task id tạm trong session | Có E2E chức năng sớm; nối TaskOrchestrator/event thật ở P1.7 tiếp theo hoặc P6 |
 | 2026-12-30 | P1.7 | Thêm dependency `chrono` cho acc-app (timestamp audit) và `tempfile` dev-dep cho acc-desktop | Đã có trong danh sách thư viện đã duyệt; thời gian chỉ dùng ở application layer |
+| 2026-12-30 | P1.7 fix | `import_confirm` chỉ ghi một audit event `ImportCommitted`; không ghi thêm `SchemaConfirmed` | Một thao tác confirm = một event lưu dataset + source hash; `SchemaConfirmed` để dành cho luồng xác nhận schema riêng |
+| 2026-12-30 | P1.7 fix | `import_start` kiểm tra tất cả ticket trước, chỉ xóa ticket và gộp source khi toàn bộ file import thành công | Lỗi file thứ k không để source dở dang và không mất ticket để thử lại |
+| 2026-12-30 | P1.7 fix | `sheet_preview` đọc từ cache `(row,col)` đã sắp trong session, cắt theo offset/limit | Không dựng lại toàn bộ danh sách mỗi lần preview |
+| 2026-12-30 | P1.7 fix | `import_confirm` validate `DatasetId` chưa tồn tại thay vì sinh lại id | Giữ contract `TableSpec`/`import_confirm` hiện tại, chặn ghi đè dataset |
+| 2026-12-30 | P1.7 fix | CSP strict (`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:`) và capability chỉ `core:default` + `dialog:allow-open` | Giảm bề mặt WebView; chỉ mở dialog chọn file |
+| 2026-12-30 | P1.7 fix | Nested inputs (`Region`, `ColumnSpec`, `NormSpec`, `TableSpec`) đều `deny_unknown_fields` | Mọi field lạ trong IPC bị từ chối |

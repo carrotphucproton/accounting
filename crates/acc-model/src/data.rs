@@ -19,6 +19,7 @@ pub struct Region {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RegionDef {
     start_row: u32,
     start_col: u16,

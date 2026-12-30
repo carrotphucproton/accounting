@@ -69,14 +69,26 @@ function renderSources() {
     root.appendChild(header);
     for (const sheet of source.sheets) {
       const button = document.createElement("button");
-      button.textContent = `${sheet.name} (${sheet.status}, ${sheet.cells} ô)`;
-      button.onclick = () => openSheet(source, sheet);
+      const failed = sheet.status !== "ok";
+      const warningText = sheet.warnings.length ? ` [Cảnh báo: ${sheet.warnings.join(", ")}]` : "";
+      const errorText = sheet.errorCode ? ` [Lỗi: ${sheet.errorCode}]` : "";
+      button.textContent = `${sheet.name} (${sheet.status}, ${sheet.cells} ô)${warningText}${errorText}`;
+      button.disabled = failed;
+      button.title = failed ? "Sheet lỗi không thể xem trước" : "";
+      if (!failed) button.onclick = () => openSheet(source, sheet);
       root.appendChild(button);
+      if (failed || sheet.warnings.length) {
+        const info = document.createElement("p");
+        info.className = "error";
+        info.textContent = `Sheet ${sheet.name}: ${sheet.status}${errorText}${warningText}`;
+        root.appendChild(info);
+      }
     }
   }
 }
 
 async function openSheet(source, sheet) {
+  if (sheet.status !== "ok") return;
   selectedSheet = sheet;
   try {
     const page = await call("sheet_preview", {

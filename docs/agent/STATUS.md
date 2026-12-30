@@ -15,7 +15,7 @@ Cập nhật: 2026-12-30.
 | P1.5 fix | Sửa 9 điểm kiểm tra độc lập: guard trên temp copy, preflight ZIP, hash streaming, xmlmeta theo rel, verify hash khi đọc, cảnh báo capability, giới hạn sheet/hidden, fixture + test | `ed6ba1a` |
 | P1.5b | Write API ép audit event ở mức kiểu bằng `AuditEntry`, compile-fail doctest, rà mọi đường ghi | xem commit P1.5b |
 | P1.6 fix | Giữ thứ tự cột theo TableSpec khi lưu/đọc, ghi invalid reason vào metadata, siết nhận diện dòng tổng | xem commit P1.6 fix |
-| P1.7 | Thin Tauri IPC + import preview UI, ticket một lần, E2E import rồi reopen | xem commit P1.7 |
+| P1.7 fix | Input IPC strict, CSP strict, import rollback/ticket giữ, preview cache theo (row,col), validate DatasetId, UI hiện lỗi/cảnh báo sheet | xem commit P1.7 fix |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
@@ -60,7 +60,10 @@ Cập nhật: 2026-12-30.
   - UI hiện là HTML/JS tĩnh (`frontend/index.html`, `frontend/app.js`) để test luồng import/preview; UI React đầy đủ ở P6.1.
   - File dialog dùng `tauri-plugin-dialog`; ticket chỉ lưu trong memory, dùng một lần, không giữ qua restart (đúng yêu cầu ticket mỏng).
   - Chưa chạy WebView thật; E2E hiện test qua lớp `Desktop` (ticket, preview, confirm, dataset page, reopen), Tauri compile check đã qua.
-  - `import_pick_files`/preview chưa có phân trang server cho raw sheet vượt 50 ô UI hiện tại; IPC `PageDto` trả `total` dạng string theo ADR-13.
+  - `import_pick_files`/preview đã phân trang từ cache `(row,col)` theo offset/limit; IPC `PageDto` trả `total` dạng string theo ADR-13.
+  - `import_confirm` chỉ ghi `ImportCommitted` (không ghi `SchemaConfirmed`); `DatasetId` từ client được kiểm tra chưa tồn tại (`USR-1001` nếu trùng).
+  - Frontend hiển thị `errorCode` của sheet lỗi và warnings `ING-W001`/`ING-W002`, disable preview sheet lỗi.
+  - CSP strict và capability Tauri chỉ `core:default` + `dialog:allow-open`.
   - Source registry chưa lưu DB đầy đủ; reopen chỉ kiểm dataset đã commit.
 - Ingest (P1.5 fix):
   - Hidden rows/cols chỉ có cho OOXML; `.xls` không có và reader trả cảnh báo `ING-W001` (hidden) + `ING-W002` (styles).
