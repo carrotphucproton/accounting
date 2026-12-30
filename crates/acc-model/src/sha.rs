@@ -2,7 +2,7 @@
 
 use crate::ModelError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
-use sha2::{Digest, Sha256 as Sha256Hasher};
+use sha2::{Digest, Sha256 as Sha256Engine};
 use std::{fmt, str::FromStr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -11,7 +11,7 @@ pub struct Sha256(pub [u8; 32]);
 impl Sha256 {
     #[must_use]
     pub fn digest(bytes: &[u8]) -> Self {
-        let mut hasher = Sha256Hasher::new();
+        let mut hasher = Sha256Engine::new();
         hasher.update(bytes);
         let out: [u8; 32] = hasher.finalize().into();
         Self(out)
@@ -21,7 +21,7 @@ impl Sha256 {
     /// are part of the hash input.
     #[must_use]
     pub fn digest_canonical(parts: &[&[u8]]) -> Self {
-        let mut hasher = Sha256Hasher::new();
+        let mut hasher = Sha256Engine::new();
         hasher.update(parts.len().to_string().as_bytes());
         hasher.update(b":");
         for part in parts {
@@ -74,5 +74,30 @@ impl<'de> Deserialize<'de> for Sha256 {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let s = String::deserialize(deserializer)?;
         s.parse::<Self>().map_err(D::Error::custom)
+    }
+}
+
+/// Incremental SHA-256 hasher for streaming file hashes.
+#[derive(Clone, Default)]
+pub struct Sha256Hasher {
+    inner: Sha256Engine,
+}
+
+impl Sha256Hasher {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            inner: Sha256Engine::new(),
+        }
+    }
+
+    pub fn update(&mut self, bytes: &[u8]) {
+        self.inner.update(bytes);
+    }
+
+    #[must_use]
+    pub fn finish(self) -> Sha256 {
+        let out: [u8; 32] = self.inner.finalize().into();
+        Sha256(out)
     }
 }

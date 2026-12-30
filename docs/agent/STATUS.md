@@ -12,6 +12,7 @@ Cập nhật: 2026-12-30.
 | P1.3b | Lock file, verify khi mở, read-only fallback, audit head | `83d3db5` |
 | P1.4 | Task orchestrator + logging, panic hook an toàn (P1.5) | `4946dba` |
 | P1.5 | File guard, streaming reader XLSX/XLS, hidden metadata pass, fuzz targets | `cc0c09d` |
+| P1.5 fix | Sửa 9 điểm kiểm tra độc lập: guard trên temp copy, preflight ZIP, hash streaming, xmlmeta theo rel, verify hash khi đọc, cảnh báo capability, giới hạn sheet/hidden, fixture + test | xem commit P1.5 fix |
 
 ## Task kế
 - **P1.5b**: write API ép mọi thay đổi dữ liệu kèm audit event ở mức kiểu (không dựa vào quy ước); cần compile-fail test không có audit. Sau đó mới P1.6.
@@ -23,6 +24,7 @@ Cập nhật: 2026-12-30.
   - X-08 BLOCKED: phải PASS trên Windows 10/11 offline trước P6.2.
   - MVP tạm giới hạn 200k dòng; 1M dòng chưa hỗ trợ.
   - `rust_decimal` không biểu diễn giá trị ngoài miền ~7.9e28 / scale >28; phải trả lỗi/cờ.
+  - OOXML reader dùng `f64` cho số nên không bảo toàn số nguyên >15-16 chữ số (xem ghi chú precision P1.5 fix).
 - Model (P1.2):
   - `NormSpec`, `Proof`, `TaskKind`, `InvalidReason`, `Signal`, `Location`... là shape tạm, chốt ở P2/P3 (đã ghi trong architecture/04).
 - Store (P1.3/P1.3b):
@@ -35,11 +37,12 @@ Cập nhật: 2026-12-30.
   - Cancel task trong queue không bị xóa khỏi queue; chỉ bị đánh dấu khi tới lượt.
   - Chưa rotation retention 14 ngày, chưa có diagnostic report.
   - Task error chỉ lưu mã lỗi, chưa message_key/params.
-- Ingest (P1.5):
-  - Hidden rows/cols chỉ có cho OOXML; `.xls` không có.
-  - `.xls` đọc bằng range calamine trong bộ nhớ, không streaming cell.
+- Ingest (P1.5 fix):
+  - Hidden rows/cols chỉ có cho OOXML; `.xls` không có và reader trả cảnh báo `ING-W001` (hidden) + `ING-W002` (styles).
+  - `.xls` đọc bằng range calamine trong bộ nhớ, không streaming cell; `.xls` mã hoá CFB trả `ING-2003`.
+  - Guard chấp nhận OLE `.xls` mã hoá ở bước magic/size (không thể phát hiện nếu chưa parse BIFF); reader trả `ING-2003`. Guard có `max_sheets` mặc định 1000, kiểm tra trên bản copy tạm, preflight EOCD trước `ZipArchive`.
+  - `RawValue::Number` là `f64`: số nguyên 17 chữ số `12345678901234567` bị đọc thành `12345678901234568.0` (fixture `x03_precision.xlsx`). P1.6/P2.1 cần chốt cách xử lý (đọc text gốc từ XML hoặc cảnh báo mất chính xác) trước khi normalize tiền/giá trị lớn.
   - Formula thiếu cache mới dừng ở `CachedState::Absent`; chuyển thành `Invalid(NoCachedValue)` ở bước normalize/P1.6.
-  - Guard chưa kiểm password OLE của `.xls`, chưa có giới hạn số sheet.
   - Test `large_200k` giữ toàn bộ RawCell trong bộ nhớ test và mất ~2 phút.
   - Chưa test IPC Tauri thật (P1.7); fuzz mới chạy 10 phút, chưa nightly 8 giờ.
 

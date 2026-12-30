@@ -1,16 +1,15 @@
 use crate::dates::serial_to_date;
 use crate::error::IngestError;
-use crate::guard::{SourceFormat, StoredSource};
+use crate::guard::{SourceFormat, StoredSource, hash_file_streaming};
 use crate::raw::{
-    CancelToken, ParseReport, RawCell, RawSink, SheetMeta, SheetReport, SheetStatus,
-    SheetVisibility,
+    CancelToken, CapabilityWarning, ParseReport, RawCell, RawSink, SheetMeta, SheetReport,
+    SheetStatus, SheetVisibility,
 };
 use crate::xmlmeta::WorkbookMeta;
 use acc_model::{CachedState, ExcelError, Formula, RawValue};
-use calamine::{CellErrorType, Data, DataRef, Reader, Xlsx};
+use calamine::{CellErrorType, Data, DataRef, Reader, Xls, XlsError, Xlsx};
 use std::fs::File;
 use std::io::BufReader;
-use std::path::Path;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Capabilities {
@@ -42,6 +41,16 @@ pub fn reader_for(format: SourceFormat) -> Box<dyn WorkbookReader + Send + Sync>
         SourceFormat::Xlsx => Box::new(OoxmlReader),
         SourceFormat::Xls => Box::new(LegacyReader),
     }
+}
+
+fn verify_stored_source(src: &StoredSource) -> Result<(), IngestError> {
+    let actual = hash_file_streaming(&src.stored_path)?;
+    if actual != src.sha256 {
+        return Err(IngestError::TruncatedOrCorrupt(
+            "stored source hash mismatch".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn error_from_cell(e: &CellErrorType) -> ExcelError {
@@ -87,7 +96,6 @@ fn raw_from_data(value: &Data) -> RawValue {
 }
 
 fn f64_from_i64(v: i64) -> f64 {
-    // Integer cells are stored in RawValue as f64 per RawValue::Number.
     let text = v.to_string();
     text.parse::<f64>().unwrap_or(0.0)
 }
@@ -126,29 +134,33 @@ impl WorkbookReader for OoxmlReader {
         sink: &mut dyn RawSink,
         cancel: &CancelToken,
     ) -> Result<ParseReport, IngestError> {
+        verify_stored_source(src)?;
         let path = &src.stored_path;
         let file = File::open(path).map_err(|e| IngestError::Unreadable(format!("open: {e}")))?;
         let mut workbook: Xlsx<_> = Xlsx::new(BufReader::new(file))
             .map_err(|e| IngestError::TruncatedOrCorrupt(format!("xlsx: {e}")))?;
         let date_1904 = workbook.has_1904_epoch();
-        let meta = WorkbookMeta::load(path)?;
+        let zip_file =
+            File::open(path).map_err(|e| IngestError::Unreadable(format!("open: {e}")))?;
+        let mut zip = zip::ZipArchive::new(zip_file)
+            .map_err(|e| IngestError::TruncatedOrCorrupt(format!("zip: {e}")))?;
+        let meta = WorkbookMeta::from_zip(&mut zip)?;
         let sheets_meta: Vec<(String, SheetVisibility)> = workbook
             .sheets_metadata()
             .iter()
             .map(|s| (s.name.clone(), visibility_from_calamine(s.visible)))
             .collect();
         let mut reports = Vec::new();
-        for (index, (name, visibility)) in sheets_meta.into_iter().enumerate() {
+        for (name, visibility) in sheets_meta {
             if cancel.is_cancelled() {
                 return Err(IngestError::Cancelled);
             }
             let result = read_xlsx_sheet(
                 &mut workbook,
                 &meta,
-                path,
+                &mut zip,
                 &name,
                 visibility,
-                index,
                 sink,
                 cancel,
             );
@@ -177,6 +189,7 @@ impl WorkbookReader for OoxmlReader {
             sheets: reports,
             incomplete,
             date_1904,
+            warnings: Vec::new(),
         })
     }
 }
@@ -185,14 +198,13 @@ impl WorkbookReader for OoxmlReader {
 fn read_xlsx_sheet(
     workbook: &mut Xlsx<BufReader<File>>,
     meta: &WorkbookMeta,
-    path: &Path,
+    zip: &mut zip::ZipArchive<File>,
     name: &str,
     visibility: SheetVisibility,
-    index: usize,
     sink: &mut dyn RawSink,
     cancel: &CancelToken,
 ) -> Result<u64, IngestError> {
-    let hidden = meta.hidden_meta(path, name, index)?;
+    let hidden = meta.hidden_meta(zip, name)?;
     let merged: Vec<acc_model::Region> = workbook
         .merge_cells_by_sheet_name(name)
         .map_err(|e| IngestError::TruncatedOrCorrupt(format!("merged cells: {e}")))?
@@ -254,6 +266,13 @@ fn read_xlsx_sheet(
     Ok(count)
 }
 
+fn map_xls_error(err: XlsError) -> IngestError {
+    match err {
+        XlsError::Password => IngestError::Encrypted,
+        other => IngestError::TruncatedOrCorrupt(format!("xls: {other}")),
+    }
+}
+
 impl WorkbookReader for LegacyReader {
     fn capabilities(&self) -> Capabilities {
         Capabilities {
@@ -270,9 +289,10 @@ impl WorkbookReader for LegacyReader {
         sink: &mut dyn RawSink,
         cancel: &CancelToken,
     ) -> Result<ParseReport, IngestError> {
+        verify_stored_source(src)?;
         let path = &src.stored_path;
-        let mut workbook: calamine::Xls<_> = calamine::open_workbook(path)
-            .map_err(|e| IngestError::TruncatedOrCorrupt(format!("xls: {e}")))?;
+        let file = File::open(path).map_err(|e| IngestError::Unreadable(format!("open: {e}")))?;
+        let mut workbook: Xls<_> = Xls::new(BufReader::new(file)).map_err(map_xls_error)?;
         let date_1904 = workbook.has_1904_epoch();
         let sheets: Vec<(String, SheetVisibility)> = workbook
             .sheets_metadata()
@@ -285,9 +305,7 @@ impl WorkbookReader for LegacyReader {
                 return Err(IngestError::Cancelled);
             }
             let result = (|| -> Result<u64, IngestError> {
-                let range = workbook
-                    .worksheet_range(&name)
-                    .map_err(|e| IngestError::TruncatedOrCorrupt(format!("xls range: {e}")))?;
+                let range = workbook.worksheet_range(&name).map_err(map_xls_error)?;
                 let formulas = workbook.worksheet_formula(&name).ok();
                 let merged: Vec<acc_model::Region> = workbook
                     .merge_cells_by_sheet_name(&name)
@@ -361,10 +379,19 @@ impl WorkbookReader for LegacyReader {
             }
         }
         let incomplete = reports.iter().any(|r| r.status == SheetStatus::Failed);
+        let caps = self.capabilities();
+        let mut warnings = Vec::new();
+        if !caps.hidden_rows_cols {
+            warnings.push(CapabilityWarning::HiddenRowsColumnsUnavailable);
+        }
+        if !caps.styles {
+            warnings.push(CapabilityWarning::StylesUnavailable);
+        }
         Ok(ParseReport {
             sheets: reports,
             incomplete,
             date_1904,
+            warnings,
         })
     }
 }

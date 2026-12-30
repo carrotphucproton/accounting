@@ -200,3 +200,78 @@ fn read_uses_copy_not_original() {
         Err(e) => panic!("read stored copy failed: {e}"),
     }
 }
+
+#[test]
+fn guard_limit_max_sheets_and_reject_cleans_incoming() {
+    let path = root().join("spikes/fixtures/x04_many_sheets.xlsx");
+    let dir = tempdir();
+    let proj = ProjectDirs::new(dir.path());
+    let err = match guard_and_store(
+        &path,
+        &proj,
+        &Limits {
+            max_sheets: 2,
+            ..Limits::default()
+        },
+    ) {
+        Ok(_) => panic!("expected max_sheets rejection"),
+        Err(e) => e,
+    };
+    assert_eq!(err.code(), "ING-2004");
+
+    let rejected = hostile("wrong_magic.xlsx");
+    let err = match guard_and_store(&rejected, &proj, &Limits::default()) {
+        Ok(_) => panic!("expected rejection"),
+        Err(e) => e,
+    };
+    assert_eq!(err.code(), "ING-2002");
+    let leftovers: Vec<_> = match fs::read_dir(&proj.sources) {
+        Ok(rd) => rd
+            .filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect(),
+        Err(e) => panic!("read sources: {e}"),
+    };
+    assert!(
+        leftovers.is_empty(),
+        "rejected files must not leave sources behind: {leftovers:?}"
+    );
+}
+
+#[test]
+fn reader_rejects_tampered_stored_copy() {
+    let dir = tempdir();
+    let proj = ProjectDirs::new(dir.path());
+    let stored = match guard_and_store(&sample("hoadon_A.xlsx"), &proj, &Limits::default()) {
+        Ok(s) => s,
+        Err(e) => panic!("guard: {e}"),
+    };
+    let mut bytes = match fs::read(&stored.stored_path) {
+        Ok(b) => b,
+        Err(e) => panic!("read copy: {e}"),
+    };
+    if let Some(last) = bytes.last_mut() {
+        *last ^= 0xFF;
+    }
+    if let Err(e) = fs::write(&stored.stored_path, &bytes) {
+        panic!("tamper copy: {e}");
+    }
+    let reader = acc_ingest::reader_for(stored.format);
+    let mut sink = CollectingSink::new(false);
+    let err = match reader.read(&stored, &mut sink, &CancelToken::new()) {
+        Ok(_) => panic!("tampered copy must be rejected"),
+        Err(e) => e,
+    };
+    assert_eq!(err.code(), "ING-2005");
+}
+
+#[test]
+fn encrypted_legacy_xls_returns_ing_2003() {
+    let (result, wb, report) = store_and_read(&hostile("encrypted_legacy.xls"), &Limits::default());
+    assert!(wb.is_none());
+    assert!(report.is_none());
+    match result {
+        Err(e) => assert_eq!(e.code(), "ING-2003"),
+        Ok(()) => panic!("expected encrypted legacy rejection"),
+    }
+}

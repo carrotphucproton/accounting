@@ -226,3 +226,78 @@ fn large_sample_streams_without_trusting_dimension() {
     };
     assert_eq!(huge, 2);
 }
+
+#[test]
+fn hidden_meta_uses_relationships_and_unescaped_sheet_names() {
+    let (wb, report) = read_workbook(&fixture("x02_names_hidden.xlsx"));
+    assert!(!report.incomplete);
+    let amp = match wb.sheets.iter().find(|s| s.meta.name == "A&B") {
+        Some(s) => s,
+        None => panic!("escaped sheet name not decoded"),
+    };
+    assert!(amp.meta.hidden_rows.is_empty());
+    assert!(amp.meta.hidden_cols.is_empty());
+    assert_eq!(
+        amp.cells
+            .iter()
+            .find(|c| c.row == 0 && c.col == 0)
+            .map(|c| c.value.clone()),
+        Some(RawValue::Text("first".into()))
+    );
+    let other = match wb.sheets.iter().find(|s| s.meta.name == "Khác") {
+        Some(s) => s,
+        None => panic!("Vietnamese sheet name missing"),
+    };
+    assert!(other.meta.hidden_rows.contains(&2));
+    assert!(other.meta.hidden_cols.contains(&2));
+    assert_eq!(
+        other
+            .cells
+            .iter()
+            .find(|c| c.row == 0 && c.col == 0)
+            .map(|c| c.value.clone()),
+        Some(RawValue::Text("second".into()))
+    );
+}
+
+#[test]
+fn legacy_reader_reports_capability_warnings() {
+    let (_wb, report) = read_workbook(&sample("hoadon_A.xls"));
+    let codes: Vec<_> = report.warnings.iter().map(|w| w.code()).collect();
+    assert_eq!(codes, vec!["ING-W001", "ING-W002"]);
+    let (_xlsx, xlsx_report) = read_workbook(&sample("edge_cases.xlsx"));
+    assert!(xlsx_report.warnings.is_empty());
+}
+
+#[test]
+fn failed_sheet_keeps_underlying_error_code() {
+    let dir = tempdir();
+    let proj = ProjectDirs::new(dir.path());
+    let stored = match guard_and_store(&hostile("corrupt_sheet.xlsx"), &proj, &Limits::default()) {
+        Ok(s) => s,
+        Err(e) => panic!("guard: {e}"),
+    };
+    let reader = acc_ingest::reader_for(stored.format);
+    let mut sink = CollectingSink::new(false);
+    let report = match reader.read(&stored, &mut sink, &CancelToken::new()) {
+        Ok(r) => r,
+        Err(e) => panic!("read: {e}"),
+    };
+    let failed = sink.failed_sheets();
+    assert_eq!(failed.len(), 1);
+    let Some((name, error)) = failed.first() else {
+        panic!("failed sheet missing");
+    };
+    assert_eq!(name, "Broken");
+    assert!(error.code().starts_with("ING-2"));
+    let broken = report.sheets.iter().find(|s| s.name == "Broken");
+    assert_eq!(broken.and_then(|s| s.error_code), Some(error.code()));
+}
+
+#[test]
+fn seventeen_digit_numbers_keep_raw_f64_limitation_visible() {
+    let (wb, report) = read_workbook(&fixture("x03_precision.xlsx"));
+    assert!(!report.incomplete);
+    let value = cell(&wb, "Precision", 0, 0).map(|c| c.value.clone());
+    assert_eq!(value, Some(RawValue::Number(12_345_678_901_234_568.0)));
+}

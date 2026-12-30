@@ -20,3 +20,11 @@ Chỉ ghi các quyết định tự chủ không ảnh hưởng kết quả nghi
 | 2026-12-30 | P1.5 | `.xlsb` trả `ING-2002` unsupported | X-03 BLOCKED, không tuyên bố hỗ trợ khi chưa có mẫu |
 | 2026-12-30 | P1.5 | Dùng `ING-2006` cho cancelled | Tách biệt hủy với lỗi file |
 | 2026-12-30 | P1.5 | Panic hook in vị trí + "message redacted" | Không để dữ liệu ô/header/path lọt stderr |
+| 2026-12-30 | P1.5 fix | Guard copy nguồn vào `.incoming-<pid>-<n>.tmp`, mọi kiểm tra trên bản copy rồi rename theo sha256; lỗi xoá temp | Không chạm file gốc, không để rác trong `sources/` |
+| 2026-12-30 | P1.5 fix | Preflight EOCD ZIP trước `ZipArchive::new`; giới hạn entry/tổng/ratio nhân chéo; `max_sheets` mặc định 1000 | Chặn zip bomb/central directory khổng lồ trước khi cấp phát |
+| 2026-12-30 | P1.5 fix | `WorkbookMeta` map tên sheet → rel target (unescape XML), không fallback `sheet{index}.xml` | Tên sheet có `&`/`<` và thứ tự rel khác index vẫn đúng, không đọc nhầm sheet |
+| 2026-12-30 | P1.5 fix | Reader verify lại sha256 file stored trước khi đọc | Phát hiện copy bị sửa sau guard |
+| 2026-12-30 | P1.5 fix | `.xls` thiếu hidden/styles trả `CapabilityWarning` `ING-W001`/`ING-W002` trong `ParseReport.warnings` | Minh bạch giới hạn thay vì im lặng |
+| 2026-12-30 | P1.5 fix | Giới hạn hidden cols/rows và trả `ING-2004` khi vượt | Chặn XML khai báo hidden range khổng lồ |
+| 2026-12-30 | P1.5 fix | Hash SHA-256 streaming bằng `Sha256Hasher` | Không nạp cả file lớn vào bộ nhớ |
+| 2026-12-30 | P1.5 fix | Ghi nhận `f64` không giữ số nguyên 17 chữ số; fixture `x03_precision.xlsx` | Chuyển quyết định xử lý precision cho P1.6/P2.1, không che giấu |

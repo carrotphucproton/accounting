@@ -60,7 +60,7 @@ pub trait RawSink {
 pub struct CollectingSink {
     workbook: RawWorkbook,
     pending: Option<RawSheet>,
-    failed_sheets: Vec<String>,
+    failed_sheets: Vec<(String, IngestError)>,
 }
 
 impl CollectingSink {
@@ -82,7 +82,7 @@ impl CollectingSink {
     }
 
     #[must_use]
-    pub fn failed_sheets(&self) -> &[String] {
+    pub fn failed_sheets(&self) -> &[(String, IngestError)] {
         &self.failed_sheets
     }
 }
@@ -110,9 +110,9 @@ impl RawSink for CollectingSink {
         Ok(())
     }
 
-    fn sheet_failed(&mut self, name: &str, _error: &IngestError) {
+    fn sheet_failed(&mut self, name: &str, error: &IngestError) {
         self.pending = None;
-        self.failed_sheets.push(name.to_string());
+        self.failed_sheets.push((name.to_string(), error.clone()));
     }
 }
 
@@ -130,11 +130,36 @@ pub struct SheetReport {
     pub error_code: Option<&'static str>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CapabilityWarning {
+    HiddenRowsColumnsUnavailable,
+    StylesUnavailable,
+}
+
+impl CapabilityWarning {
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::HiddenRowsColumnsUnavailable => "ING-W001",
+            Self::StylesUnavailable => "ING-W002",
+        }
+    }
+
+    #[must_use]
+    pub fn message_key(self) -> &'static str {
+        match self {
+            Self::HiddenRowsColumnsUnavailable => "warning.reader.hidden_unavailable",
+            Self::StylesUnavailable => "warning.reader.styles_unavailable",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseReport {
     pub sheets: Vec<SheetReport>,
     pub incomplete: bool,
     pub date_1904: bool,
+    pub warnings: Vec<CapabilityWarning>,
 }
 
 impl ParseReport {
