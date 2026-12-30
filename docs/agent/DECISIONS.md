@@ -55,3 +55,6 @@ Chỉ ghi các quyết định tự chủ không ảnh hưởng kết quả nghi
 | 2026-12-30 | P1.7 fix | `import_confirm` validate `DatasetId` chưa tồn tại thay vì sinh lại id | Giữ contract `TableSpec`/`import_confirm` hiện tại, chặn ghi đè dataset |
 | 2026-12-30 | P1.7 fix | CSP strict (`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:`) và capability chỉ `core:default` + `dialog:allow-open` | Giảm bề mặt WebView; chỉ mở dialog chọn file |
 | 2026-12-30 | P1.7 fix | Nested inputs (`Region`, `ColumnSpec`, `NormSpec`, `TableSpec`) đều `deny_unknown_fields` | Mọi field lạ trong IPC bị từ chối |
+| 2026-12-30 | P2.1 | Dùng bảng NFC tự sinh cho dải Latin/Vietnamese thay vì thêm crate `unicode-normalization` | Không thêm dependency chưa duyệt; T12 pass; ghi gap cho ký tự ngoài dải |
+| 2026-12-30 | P2.1 | Số f64 làm tròn 15 chữ số có nghĩa bằng `format!("{:.14e}")` + `Decimal::from_scientific` | Khớp quy tắc Excel 15 chữ số, 0.1+0.2 equal 0.3 |
+| 2026-12-30 | P2.1 | Giá trị |n| ≥ 1e15 hoặc vòng lặp precision trả `Invalid(PrecisionLost)` | Không tin dữ liệu vượt 15 chữ số (T04) |

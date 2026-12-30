@@ -4,6 +4,9 @@
 
 use acc_model as _;
 
+mod nfc_table;
+mod normalization;
 mod proposal;
 
+pub use normalization::normalize;
 pub use proposal::propose_table;

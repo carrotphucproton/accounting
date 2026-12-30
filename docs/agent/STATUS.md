@@ -16,12 +16,13 @@ Cập nhật: 2026-12-30.
 | P1.5b | Write API ép audit event ở mức kiểu bằng `AuditEntry`, compile-fail doctest, rà mọi đường ghi | xem commit P1.5b |
 | P1.6 fix | Giữ thứ tự cột theo TableSpec khi lưu/đọc, ghi invalid reason vào metadata, siết nhận diện dòng tổng | xem commit P1.6 fix |
 | P1.7 fix | Input IPC strict, CSP strict, import rollback/ticket giữ, preview cache theo (row,col), validate DatasetId, UI hiện lỗi/cảnh báo sheet | xem commit P1.7 fix |
+| P2.1 | Normalization: text/code, số 15 chữ số, ngày, locale, NFC, trace; test T01, T03-T07, T12 | xem commit P2.1 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P2.1**: normalization.
+- **P2.2**: profiling, rule engine, built-in rules.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -65,6 +66,13 @@ Cập nhật: 2026-12-30.
   - Frontend hiển thị `errorCode` của sheet lỗi và warnings `ING-W001`/`ING-W002`, disable preview sheet lỗi.
   - CSP strict và capability Tauri chỉ `core:default` + `dialog:allow-open`.
   - Source registry chưa lưu DB đầy đủ; reopen chỉ kiểm dataset đã commit.
+- Normalization (P2.1):
+  - `normalize()` xử lý Empty/Text/Number/DateSerial/IsoDateTime/Bool/Error/Unknown; trả `Normalized` + `Trace` với step id ổn định.
+  - Số `f64` được làm tròn 15 chữ số có nghĩa (half-even qua `from_scientific`); giá trị tuyệt đối ≥ 1e15 trả `Invalid(PrecisionLost)` (Q-PRECISION handoff).
+  - Text có pattern ngày mới parse; không có pattern mà giống ngày trả `Invalid(AmbiguousDate)`; số có dấu phân cách khi chưa khai báo trả `Invalid(AmbiguousSeparator)`.
+  - NFC tự sinh bảng cho Latin/Vietnamese (không thêm crate `unicode-normalization`); Unicode ngoài bảng Latin/Vietnamese chưa compose.
+  - Chưa xử lý formula cached-value flag (normalize chỉ nhận RawValue; P2.2 rule Q-FORMULA-NOCACHE sẽ dùng metadata).
+  - `NormSpec.profile` hiện dùng chuỗi quy ước (`strict`, `code`, `integer`, `date1904`); chưa có registry profile versioned.
 - Ingest (P1.5 fix):
   - Hidden rows/cols chỉ có cho OOXML; `.xls` không có và reader trả cảnh báo `ING-W001` (hidden) + `ING-W002` (styles).
   - `.xls` đọc bằng range calamine trong bộ nhớ, không streaming cell; `.xls` mã hoá CFB trả `ING-2003`.

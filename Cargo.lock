@@ -41,6 +41,8 @@ name = "acc-engine"
 version = "0.1.0"
 dependencies = [
  "acc-model",
+ "chrono",
+ "rust_decimal",
 ]
 
 [[package]]
