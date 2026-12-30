@@ -1,5 +1,15 @@
-//! acc-store crate boundary. Phase 1 foundation; public contracts are defined in `MODULE_CONTRACTS.md`.
+//! Project storage: SQLite migrations, atomic transactions, audit hash chain
+//! and checksummed column chunks.
 
 #![forbid(unsafe_code)]
 
-use acc_model as _;
+mod audit;
+mod chunks;
+mod error;
+mod migrate;
+mod store;
+
+pub use audit::AuditRecord;
+pub use error::StoreError;
+pub use migrate::LATEST_SCHEMA_VERSION;
+pub use store::{ProjectStore, Tx};

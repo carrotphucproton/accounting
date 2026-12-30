@@ -1,0 +1,84 @@
+use acc_store::{ProjectStore, StoreError};
+use serde_json::json;
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
+
+fn tempdir() -> tempfile::TempDir {
+    match tempfile::tempdir() {
+        Ok(d) => d,
+        Err(e) => panic!("tempdir: {e}"),
+    }
+}
+
+#[test]
+fn killed_writer_leaves_no_partial_data() {
+    let dir = tempdir();
+    let db = dir.path().join("project.db");
+    {
+        let mut store = match ProjectStore::open(&db) {
+            Ok(s) => s,
+            Err(e) => panic!("open: {e}"),
+        };
+        if let Err(e) = store.write(|tx| {
+            tx.put_setting("baseline", "committed")?;
+            tx.audit(
+                "ProjectCreated",
+                "2026-12-30T00:00:00Z",
+                "user",
+                "0.1.0",
+                &json!({"baseline": true}),
+            )?;
+            Ok::<(), StoreError>(())
+        }) {
+            panic!("baseline write: {e}");
+        }
+    }
+
+    let exe = env!("CARGO_BIN_EXE_kill_writer");
+    let mut child = match Command::new(exe).arg(&db).stdout(Stdio::piped()).spawn() {
+        Ok(c) => c,
+        Err(e) => panic!("spawn child: {e}"),
+    };
+    let stdout = match child.stdout.take() {
+        Some(s) => s,
+        None => panic!("child stdout missing"),
+    };
+    let mut reader = BufReader::new(stdout);
+    let mut line = String::new();
+    match reader.read_line(&mut line) {
+        Ok(_) => {}
+        Err(e) => panic!("read child output: {e}"),
+    }
+    assert!(
+        line.contains("READY"),
+        "child did not reach mid-write point: {line:?}"
+    );
+    if let Err(e) = child.kill() {
+        panic!("kill child: {e}");
+    }
+    let _ = child.wait();
+
+    let mut store = match ProjectStore::open(&db) {
+        Ok(s) => s,
+        Err(e) => panic!("reopen after kill: {e}"),
+    };
+    assert_eq!(
+        store.setting("baseline").ok().flatten().as_deref(),
+        Some("committed")
+    );
+    assert_eq!(store.setting_count().ok(), Some(1));
+    assert_eq!(store.setting("kill-key-0").ok().flatten(), None);
+    assert_eq!(store.verify_audit_chain().ok(), Some(1));
+    assert_eq!(store.verify_chunks().ok(), Some(0));
+    assert!(store.integrity_check().is_ok());
+    if let Err(e) = store.write(|tx| {
+        tx.put_setting("after-recovery", "ok")?;
+        Ok::<(), StoreError>(())
+    }) {
+        panic!("write after recovery: {e}");
+    }
+    assert_eq!(
+        store.setting("after-recovery").ok().flatten().as_deref(),
+        Some("ok")
+    );
+}
