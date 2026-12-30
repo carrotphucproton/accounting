@@ -1,5 +1,6 @@
 //! Identifier newtypes.
 
+use crate::Sha256Hasher;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -15,6 +16,12 @@ macro_rules! uuid_id {
             #[must_use]
             pub const fn from_u128(value: u128) -> Self {
                 Self(Uuid::from_u128(value))
+            }
+
+            pub fn parse_str(value: &str) -> Result<Self, crate::ModelError> {
+                Uuid::parse_str(value)
+                    .map(Self)
+                    .map_err(|_| crate::ModelError::InvalidDataset)
             }
         }
     };
@@ -49,3 +56,19 @@ pub struct Revision(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct FormatId(pub u32);
+
+impl ColumnId {
+    /// Deterministic column id for a column inside a dataset.
+    #[must_use]
+    pub fn derive(dataset: DatasetId, source_col: u16) -> Self {
+        let mut hasher = Sha256Hasher::new();
+        hasher.update(dataset.0.as_bytes());
+        hasher.update(&source_col.to_le_bytes());
+        let digest = hasher.finish();
+        let mut bytes = [0u8; 16];
+        for (slot, src) in bytes.iter_mut().zip(digest.0.iter()) {
+            *slot = *src;
+        }
+        Self(Uuid::from_bytes(bytes))
+    }
+}

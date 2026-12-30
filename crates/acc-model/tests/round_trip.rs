@@ -100,6 +100,7 @@ fn dataset_and_project_round_trip() {
             norm: NormSpec::default(),
         }],
         source_rows: vec![1],
+        row_classes: vec![RowClass::Data],
         cells: vec![ColumnData {
             values: ColumnValues::Code(vec![Some("007".into())]),
             sparse: Default::default(),

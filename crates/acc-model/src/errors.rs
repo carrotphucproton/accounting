@@ -22,6 +22,8 @@ pub enum ModelError {
     InvalidHash,
     #[error("invalid message key")]
     InvalidMessageKey,
+    #[error("invalid dataset")]
+    InvalidDataset,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

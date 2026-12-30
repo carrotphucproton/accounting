@@ -14,12 +14,13 @@ Cập nhật: 2026-12-30.
 | P1.5 | File guard, streaming reader XLSX/XLS, hidden metadata pass, fuzz targets | `cc0c09d` |
 | P1.5 fix | Sửa 9 điểm kiểm tra độc lập: guard trên temp copy, preflight ZIP, hash streaming, xmlmeta theo rel, verify hash khi đọc, cảnh báo capability, giới hạn sheet/hidden, fixture + test | `ed6ba1a` |
 | P1.5b | Write API ép audit event ở mức kiểu bằng `AuditEntry`, compile-fail doctest, rà mọi đường ghi | xem commit P1.5b |
+| P1.6 | Header proposal, build dataset, lưu/đọc dataset phân trang, AuditEvent enum | xem commit P1.6 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P1.6**: header proposal, dataset build, dataset persistence (`save_dataset`, `load_view`, paged `dataset_page`), full `AuditEvent` enum.
+- **P1.7**: thin IPC + import preview UI.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -31,10 +32,12 @@ Cập nhật: 2026-12-30.
   - OOXML reader dùng `f64` cho số nên không bảo toàn số nguyên >15-16 chữ số (xem ghi chú precision P1.5 fix).
 - Model (P1.2):
   - `NormSpec`, `Proof`, `TaskKind`, `InvalidReason`, `Signal`, `Location`... là shape tạm, chốt ở P2/P3 (đã ghi trong architecture/04).
-- Store (P1.3/P1.3b):
-  - `ProjectStore` trait `load_view`/`page` chưa làm (P1.6).
+- Store (P1.3/P1.3b/P1.6):
   - Backup hiện chỉ DB migration bằng `VACUUM INTO`, chưa gồm `sources/`, chưa có restore test (P5.2).
-  - Audit event chưa có enum `AuditEvent` đầy đủ (P1.6); lỗi chỉ lưu URL/code ngắn.
+  - `load_view`/`dataset_page` mới hỗ trợ revision 0 (base); revision từ patch sẽ làm ở P4.
+  - `save_dataset` tạo dòng `worksheet` placeholder nếu chưa có để thỏa FK; source_file/worksheet registry đầy đủ sẽ làm ở P1.7.
+  - `dataset_page` hiện load toàn bộ dataset rồi cắt trang; tối ưu paging từng chunk để sau.
+  - `AuditEvent` enum đủ 16 loại theo architecture/08; `write_event` ghi event có kiểu, `AuditEntry` vẫn là metadata writer.
   - Đã có write API ép audit ở mức kiểu (P1.5b); audit chỉ là tamper-evident, không chống giả mạo khi kẻ tấn công ghi được file.
   - Đường ghi miễn audit (P1.5b): `upsert_task` và `interrupt_running_tasks` chỉ sửa bảng `task` (trạng thái vận hành/lỗi/metrics, không phải dữ liệu kế toán); migration schema trong `migrate.rs` chạy trước khi có `audit_event` và có backup trước migration; tạo file lock là phối hợp filesystem, không phải dữ liệu project. Mọi ghi `setting`, `column_chunk` và dữ liệu nghiệp vụ khác đi qua `ProjectStore::write` bắt buộc có `AuditEntry`.
 - Orchestrator/logging (P1.4):
@@ -42,6 +45,12 @@ Cập nhật: 2026-12-30.
   - Cancel task trong queue không bị xóa khỏi queue; chỉ bị đánh dấu khi tới lượt.
   - Chưa rotation retention 14 ngày, chưa có diagnostic report.
   - Task error chỉ lưu mã lỗi, chưa message_key/params.
+- Ingest/Dataset (P1.6):
+  - `RawSheet`/`RawCell`/`SheetMeta`/`SheetVisibility` đã chuyển sang `acc-model` để `acc-engine` không phụ thuộc `acc-ingest`.
+  - `build_dataset` chuyển kiểu cơ bản (T02 format `000000`, T05 serial 59/60/61/1904, T17 row accounting); normalization đầy đủ vẫn ở P2.1.
+  - Chuyển `f64` sang `Decimal` bằng chuỗi ngắn nhất; chưa áp dụng quy tắc 15 chữ số có ý nghĩa (P2.1).
+  - `CellMetadata.number_format` lưu `FormatId` băm từ format string, chưa có bảng format gốc.
+  - Header proposal dùng heuristic đơn giản (dòng đầu có ≥2 ô text; total row theo từ khóa Tổng/Tong/Total); cần kiểm thêm multi-row header thực tế.
 - Ingest (P1.5 fix):
   - Hidden rows/cols chỉ có cho OOXML; `.xls` không có và reader trả cảnh báo `ING-W001` (hidden) + `ING-W002` (styles).
   - `.xls` đọc bằng range calamine trong bộ nhớ, không streaming cell; `.xls` mã hoá CFB trả `ING-2003`.

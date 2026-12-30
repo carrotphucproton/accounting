@@ -5,10 +5,12 @@
 
 mod audit;
 mod chunks;
+mod dataset_store;
 mod error;
 mod migrate;
 mod store;
 
+pub use acc_model::AuditEvent;
 pub use audit::AuditRecord;
 pub use error::StoreError;
 pub use migrate::LATEST_SCHEMA_VERSION;

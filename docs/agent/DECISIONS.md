@@ -33,3 +33,11 @@ Chỉ ghi các quyết định tự chủ không ảnh hưởng kết quả nghi
 | 2026-12-30 | P1.5b | `upsert_task`/`interrupt_running_tasks` là miễn audit tường minh cho bảng `task` | Trạng thái vận hành không phải dữ liệu kế toán; tránh nhiễu audit, vẫn chỉ sửa đúng bảng `task` |
 | 2026-12-30 | P1.5b | Migration và file lock miễn audit | Migration chạy trước khi bảng audit tồn tại và đã có backup; lock là phối hợp filesystem |
 | 2026-12-30 | P1.5b | Cập nhật các call site test/`kill_writer` sang `AuditEntry` | Thay đổi hợp đồng write API được yêu cầu bởi P1.5b; test chỉ bổ sung audit, không nới điều kiện assert |
+| 2026-12-30 | P1.6 | Chuyển `RawSheet`/`RawCell`/`SheetMeta`/`SheetVisibility` vào `acc-model` | `acc-engine` chỉ được phụ thuộc `acc-model` theo R-10 |
+| 2026-12-30 | P1.6 | Thêm `row_classes: Vec<RowClass>` vào `Dataset`, `TableSpec`, `DatasetView`, `PageReq`/`Page`, `DatasetRow` | Cần cho row accounting, lưu row_record và paging dataset |
+| 2026-12-30 | P1.6 | `base_hash` là hash nội dung dataset (cột, giá trị typed, row classes, sparse metadata) | Kiểm tra toàn vẹn khi mở lại, không phụ thuộc thứ tự input |
+| 2026-12-30 | P1.6 | Chunk 4096 dòng theo cột, serialize JSON rồi dùng `column_chunk` checksum/zstd hiện có; lưu `row_record` cho từng row | Tái dùng schema v2, không cần migration mới |
+| 2026-12-30 | P1.6 | `save_dataset` chèn worksheet placeholder nếu thiếu (file_id NULL) | FK schema hiện có; registry nguồn đầy đủ ở P1.7 |
+| 2026-12-30 | P1.6 | `load_view` hỗ trợ base revision 0; revision khác trả lỗi encoding | Patch/revision làm ở P4, không giả vờ hỗ trợ |
+| 2026-12-30 | P1.6 | `AuditEvent` enum 16 loại ở `acc-model`, thêm `write_event` | Đủ kiểu audit theo architecture/08, vẫn giữ `AuditEntry` cho metadata |
+| 2026-12-30 | P1.6 | Header proposal chọn dòng text ≥2 ô đầu tiên; total row theo từ khóa Tổng/Tong/Total; `TableSpec.date_1904` do caller xác nhận | Heuristic tối thiểu, ghi rõ giới hạn để cải thiện khi có fixture thực |

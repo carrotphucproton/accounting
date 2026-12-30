@@ -48,7 +48,9 @@ version = "0.1.0"
 dependencies = [
  "acc-model",
  "calamine",
+ "chrono",
  "quick-xml",
+ "rust_decimal",
  "serde_json",
  "tempfile",
  "zip",

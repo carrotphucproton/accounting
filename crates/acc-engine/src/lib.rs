@@ -3,3 +3,7 @@
 #![forbid(unsafe_code)]
 
 use acc_model as _;
+
+mod proposal;
+
+pub use proposal::propose_table;

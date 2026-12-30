@@ -1,5 +1,5 @@
 use crate::{StoreError, audit, chunks, migrate};
-use acc_model::{ColumnId, Sha256, TaskId};
+use acc_model::{AuditEvent, ColumnId, Sha256, TaskId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::Value;
 use std::fs::{File, OpenOptions};
@@ -35,7 +35,7 @@ impl<'a> AuditEntry<'a> {
 
 #[derive(Debug)]
 pub struct ProjectStore {
-    conn: Connection,
+    pub(crate) conn: Connection,
     path: PathBuf,
     read_only: bool,
     read_only_reason: Option<String>,
@@ -179,6 +179,21 @@ impl ProjectStore {
         Ok(result)
     }
 
+    /// Run one write transaction with a typed [`AuditEvent`].
+    pub fn write_event<T>(
+        &mut self,
+        event: &AuditEvent,
+        at: &str,
+        actor: &str,
+        engine_version: &str,
+        f: impl FnOnce(&mut Tx<'_>) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let payload =
+            serde_json::to_value(event).map_err(|e| StoreError::Encoding(e.to_string()))?;
+        let entry = AuditEntry::new(event.kind(), at, actor, engine_version, &payload);
+        self.write(entry, f)
+    }
+
     fn write_task_state<T>(
         &mut self,
         f: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
@@ -236,7 +251,7 @@ impl ProjectStore {
 }
 
 pub struct Tx<'a> {
-    tx: Transaction<'a>,
+    pub(crate) tx: Transaction<'a>,
 }
 
 impl Tx<'_> {

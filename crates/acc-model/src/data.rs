@@ -137,6 +137,7 @@ pub struct Dataset {
     pub columns: Vec<Column>,
     /// RowId -> sheet row.
     pub source_rows: Vec<u32>,
+    pub row_classes: Vec<RowClass>,
     pub cells: Vec<ColumnData>,
     pub base_hash: Sha256,
 }
@@ -149,6 +150,31 @@ pub enum RowClass {
     Title,
     Blank,
     TotalRow,
+}
+
+impl RowClass {
+    #[must_use]
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::Data => "data",
+            Self::Header => "header",
+            Self::Title => "title",
+            Self::Blank => "blank",
+            Self::TotalRow => "total_row",
+        }
+    }
+
+    #[must_use]
+    pub fn parse_tag(tag: &str) -> Option<Self> {
+        match tag {
+            "data" => Some(Self::Data),
+            "header" => Some(Self::Header),
+            "title" => Some(Self::Title),
+            "blank" => Some(Self::Blank),
+            "total_row" => Some(Self::TotalRow),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
