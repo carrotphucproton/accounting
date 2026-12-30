@@ -304,3 +304,178 @@ fn t17_total_row_accounting_and_reopen_page() {
     assert_eq!(last.class, RowClass::TotalRow);
     assert_eq!(last.source_row, 256);
 }
+
+#[test]
+fn columns_keep_spec_order_across_save_and_reopen() {
+    let cells = vec![
+        RawCell {
+            row: 0,
+            col: 0,
+            value: RawValue::Text("A".into()),
+            formula: None,
+            number_format: None,
+        },
+        RawCell {
+            row: 0,
+            col: 1,
+            value: RawValue::Text("B".into()),
+            formula: None,
+            number_format: None,
+        },
+        RawCell {
+            row: 1,
+            col: 0,
+            value: RawValue::Number(1.0),
+            formula: None,
+            number_format: None,
+        },
+        RawCell {
+            row: 1,
+            col: 1,
+            value: RawValue::Number(2.0),
+            formula: None,
+            number_format: None,
+        },
+    ];
+    let sheet = RawSheet {
+        meta: SheetMeta {
+            name: "Order".into(),
+            visibility: SheetVisibility::Visible,
+            hidden_rows: Vec::new(),
+            hidden_cols: Vec::new(),
+            merged: Vec::new(),
+        },
+        cells,
+    };
+    let spec = TableSpec {
+        dataset: DatasetId::from_u128(301),
+        sheet: SheetId::from_u128(302),
+        region: Region::new(0, 0, 1, 1).unwrap_or_else(|e| panic!("{e}")),
+        header_row: 0,
+        data_start_row: 1,
+        total_rows: Vec::new(),
+        date_1904: false,
+        columns: vec![
+            ColumnSpec {
+                source_col: 1,
+                header: "B".into(),
+                logical: LogicalType::Integer,
+                norm: NormSpec::default(),
+            },
+            ColumnSpec {
+                source_col: 0,
+                header: "A".into(),
+                logical: LogicalType::Integer,
+                norm: NormSpec::default(),
+            },
+        ],
+    };
+    let (dataset, _) = match build_dataset(&sheet, &spec) {
+        Ok(v) => v,
+        Err(e) => panic!("build: {e}"),
+    };
+    assert_eq!(
+        dataset
+            .columns
+            .iter()
+            .map(|c| c.source_col)
+            .collect::<Vec<_>>(),
+        vec![1, 0]
+    );
+    let dir = tempdir();
+    let db = dir.path().join("project.db");
+    let payload = json!({"test": "order"});
+    {
+        let mut store = match ProjectStore::open(&db) {
+            Ok(s) => s,
+            Err(e) => panic!("open: {e}"),
+        };
+        let audit = AuditEntry::new(
+            "ImportCommitted",
+            "2026-12-30T00:00:00Z",
+            "user",
+            "0.1.0",
+            &payload,
+        );
+        if let Err(e) = store.write(audit, |tx| tx.save_dataset(&dataset)) {
+            panic!("save: {e}");
+        }
+    }
+    let store = match ProjectStore::open(&db) {
+        Ok(s) => s,
+        Err(e) => panic!("reopen: {e}"),
+    };
+    let view = match store.load_view(dataset.id, Revision(0)) {
+        Ok(v) => v,
+        Err(e) => panic!("load: {e}"),
+    };
+    assert_eq!(view.dataset, dataset);
+}
+
+#[test]
+fn invalid_date_keeps_explicit_reason_in_metadata() {
+    let cells = vec![
+        RawCell {
+            row: 0,
+            col: 0,
+            value: RawValue::Text("ngày".into()),
+            formula: None,
+            number_format: None,
+        },
+        RawCell {
+            row: 1,
+            col: 0,
+            value: RawValue::DateSerial(60.0),
+            formula: None,
+            number_format: None,
+        },
+        RawCell {
+            row: 2,
+            col: 0,
+            value: RawValue::DateSerial(0.0),
+            formula: None,
+            number_format: None,
+        },
+    ];
+    let sheet = RawSheet {
+        meta: SheetMeta {
+            name: "BadDates".into(),
+            visibility: SheetVisibility::Visible,
+            hidden_rows: Vec::new(),
+            hidden_cols: Vec::new(),
+            merged: Vec::new(),
+        },
+        cells,
+    };
+    let spec = TableSpec {
+        dataset: DatasetId::from_u128(303),
+        sheet: SheetId::from_u128(304),
+        region: Region::new(0, 0, 2, 0).unwrap_or_else(|e| panic!("{e}")),
+        header_row: 0,
+        data_start_row: 1,
+        total_rows: Vec::new(),
+        date_1904: false,
+        columns: vec![ColumnSpec {
+            source_col: 0,
+            header: "ngày".into(),
+            logical: LogicalType::Date,
+            norm: NormSpec::default(),
+        }],
+    };
+    let (dataset, _) = match build_dataset(&sheet, &spec) {
+        Ok(v) => v,
+        Err(e) => panic!("build: {e}"),
+    };
+    let sparse = match dataset.cells.first() {
+        Some(c) => &c.sparse,
+        None => panic!("column missing"),
+    };
+    assert_eq!(
+        sparse.get(&1).and_then(|m| m.invalid.clone()),
+        Some(acc_model::InvalidReason::Series60)
+    );
+    assert_eq!(
+        sparse.get(&2).and_then(|m| m.invalid.clone()),
+        Some(acc_model::InvalidReason::OutOfRange)
+    );
+}

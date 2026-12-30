@@ -111,6 +111,7 @@ pub struct CellMetadata {
     pub raw: Option<RawValue>,
     pub formula: Option<Formula>,
     pub number_format: Option<FormatId>,
+    pub invalid: Option<crate::InvalidReason>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

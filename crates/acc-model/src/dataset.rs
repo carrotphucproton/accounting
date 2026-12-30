@@ -380,6 +380,9 @@ impl Dataset {
                 if let Some(fmt) = &meta.number_format {
                     put_u64(&mut h, u64::from(fmt.0));
                 }
+                if let Some(reason) = &meta.invalid {
+                    put(&mut h, format!("{reason:?}").as_bytes());
+                }
             }
         }
         h.finish()

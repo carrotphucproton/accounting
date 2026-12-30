@@ -31,6 +31,7 @@ fn synthetic_dataset(rows: usize) -> Dataset {
                 cached: CachedState::Present,
             }),
             number_format: Some(FormatId(7)),
+            invalid: None,
         },
     );
     let columns = vec![

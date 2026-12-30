@@ -11,8 +11,17 @@ fn trimmed_text(cell: &RawCell) -> Option<String> {
 }
 
 fn is_total_text(text: &str) -> bool {
-    let lower = text.trim().to_lowercase();
-    lower.starts_with("tổng") || lower.starts_with("tong") || lower.starts_with("total")
+    let lower = text
+        .trim()
+        .trim_end_matches(':')
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    matches!(
+        lower.as_str(),
+        "tổng" | "tổng cộng" | "tong" | "tong cong" | "total"
+    )
 }
 
 fn guess_logical(cells: &[&RawCell]) -> LogicalType {

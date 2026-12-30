@@ -1,7 +1,8 @@
 use crate::dates::serial_to_date;
 use acc_model::{
-    CellMetadata, Column, ColumnData, ColumnId, ColumnValues, Dataset, FormatId, LogicalType,
-    ModelError, RawCell, RawSheet, RawValue, RowAccounting, RowClass, Sha256, TableSpec,
+    CellMetadata, Column, ColumnData, ColumnId, ColumnValues, Dataset, FormatId, InvalidReason,
+    LogicalType, ModelError, RawCell, RawSheet, RawValue, RowAccounting, RowClass, Sha256,
+    TableSpec,
 };
 use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
@@ -169,6 +170,32 @@ fn cell_meta(cell: &RawCell) -> CellMetadata {
         raw: Some(cell.value.clone()),
         formula: cell.formula.clone(),
         number_format: cell.number_format.as_deref().map(format_id),
+        invalid: None,
+    }
+}
+
+fn invalid_reason(
+    logical: LogicalType,
+    cell: Option<&RawCell>,
+    date_1904: bool,
+) -> Option<InvalidReason> {
+    let cell = cell?;
+    match &cell.value {
+        RawValue::Empty => Some(InvalidReason::MissingValue),
+        RawValue::Error(_) => Some(InvalidReason::FormulaError),
+        RawValue::DateSerial(serial)
+            if logical == LogicalType::Date || logical == LogicalType::DateTime =>
+        {
+            if !date_1904 && *serial >= 59.5 && *serial < 60.5 {
+                Some(InvalidReason::Series60)
+            } else {
+                Some(InvalidReason::OutOfRange)
+            }
+        }
+        _ => {
+            let _ = logical;
+            Some(InvalidReason::NotParseable)
+        }
     }
 }
 
@@ -259,9 +286,11 @@ pub fn build_dataset(
                 && parsed_is_none(&parsed)
                 && let Some(cell) = cell
             {
+                let mut meta = cell_meta(cell);
+                meta.invalid = invalid_reason(column_spec.logical, Some(cell), spec.date_1904);
                 sparse.insert(
                     u32::try_from(idx).map_err(|_| ModelError::InvalidDataset)?,
-                    cell_meta(cell),
+                    meta,
                 );
             }
             if let Some(cell) = cell
@@ -270,10 +299,9 @@ pub fn build_dataset(
                     || cell.number_format.is_some()
                     || class != RowClass::Data)
             {
-                sparse.insert(
-                    u32::try_from(idx).map_err(|_| ModelError::InvalidDataset)?,
-                    cell_meta(cell),
-                );
+                sparse
+                    .entry(u32::try_from(idx).map_err(|_| ModelError::InvalidDataset)?)
+                    .or_insert_with(|| cell_meta(cell));
             }
             parsed_cells.push(parsed);
         }

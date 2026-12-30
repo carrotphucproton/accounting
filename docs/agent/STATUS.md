@@ -14,7 +14,7 @@ Cập nhật: 2026-12-30.
 | P1.5 | File guard, streaming reader XLSX/XLS, hidden metadata pass, fuzz targets | `cc0c09d` |
 | P1.5 fix | Sửa 9 điểm kiểm tra độc lập: guard trên temp copy, preflight ZIP, hash streaming, xmlmeta theo rel, verify hash khi đọc, cảnh báo capability, giới hạn sheet/hidden, fixture + test | `ed6ba1a` |
 | P1.5b | Write API ép audit event ở mức kiểu bằng `AuditEntry`, compile-fail doctest, rà mọi đường ghi | xem commit P1.5b |
-| P1.6 | Header proposal, build dataset, lưu/đọc dataset phân trang, AuditEvent enum | xem commit P1.6 |
+| P1.6 fix | Giữ thứ tự cột theo TableSpec khi lưu/đọc, ghi invalid reason vào metadata, siết nhận diện dòng tổng | xem commit P1.6 fix |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
@@ -48,6 +48,9 @@ Cập nhật: 2026-12-30.
 - Ingest/Dataset (P1.6):
   - `RawSheet`/`RawCell`/`SheetMeta`/`SheetVisibility` đã chuyển sang `acc-model` để `acc-engine` không phụ thuộc `acc-ingest`.
   - `build_dataset` chuyển kiểu cơ bản (T02 format `000000`, T05 serial 59/60/61/1904, T17 row accounting); normalization đầy đủ vẫn ở P2.1.
+  - `CellMetadata.invalid` ghi lý do `Series60`/`OutOfRange`/`FormulaError`/`MissingValue`/`NotParseable` cho ô không chuyển kiểu được; `load_view` lưu/đọc lại đúng metadata này.
+  - Thứ tự cột khi `load_view` lấy theo `column_order` đã lưu trong `dataset.spec`, không sắp theo `source_col`.
+  - Dòng tổng chỉ khớp chính xác `Tổng`, `Tổng cộng`, `Total`, `Tong`, `Tong cong` (sau trim/bỏ dấu `:`), không bắt chuỗi như "Tổng công ty ABC".
   - Chuyển `f64` sang `Decimal` bằng chuỗi ngắn nhất; chưa áp dụng quy tắc 15 chữ số có ý nghĩa (P2.1).
   - `CellMetadata.number_format` lưu `FormatId` băm từ format string, chưa có bảng format gốc.
   - Header proposal dùng heuristic đơn giản (dòng đầu có ≥2 ô text; total row theo từ khóa Tổng/Tong/Total); cần kiểm thêm multi-row header thực tế.

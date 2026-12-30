@@ -15,6 +15,11 @@ struct StoredChunk {
     sparse: BTreeMap<u32, CellMetadata>,
 }
 
+#[derive(Serialize, Deserialize)]
+struct DatasetSpec {
+    column_order: Vec<String>,
+}
+
 fn encoding(message: impl Into<String>) -> StoreError {
     StoreError::Encoding(message.into())
 }
@@ -39,6 +44,10 @@ impl Tx<'_> {
             return Err(encoding("dataset shape mismatch"));
         }
         let region = serde_json::to_string(&d.region).map_err(|e| encoding(e.to_string()))?;
+        let spec = serde_json::to_string(&DatasetSpec {
+            column_order: d.columns.iter().map(|c| c.id.0.to_string()).collect(),
+        })
+        .map_err(|e| encoding(e.to_string()))?;
         self.tx.execute(
             "INSERT OR IGNORE INTO worksheet(id, file_id, name, idx, hidden)
              VALUES (?1, NULL, NULL, 0, 0)",
@@ -51,7 +60,7 @@ impl Tx<'_> {
                 d.id.0.to_string(),
                 d.sheet.0.to_string(),
                 region,
-                "{}",
+                spec,
                 d.base_hash.0.as_slice(),
                 i64_from_usize(d.source_rows.len())?
             ],
@@ -123,17 +132,19 @@ impl ProjectStore {
         dataset: DatasetId,
         revision: Revision,
     ) -> Result<DatasetView, StoreError> {
-        let row: Option<(String, String, Vec<u8>, i64)> = self
+        let row: Option<(String, String, String, Vec<u8>, i64)> = self
             .conn
             .query_row(
-                "SELECT sheet_id, region, base_hash, head_revision FROM dataset WHERE id = ?1",
+                "SELECT sheet_id, region, spec, base_hash, head_revision FROM dataset WHERE id = ?1",
                 params![dataset.0.to_string()],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .optional()?;
-        let Some((sheet_id, region_text, base_blob, head)) = row else {
+        let Some((sheet_id, region_text, spec_text, base_blob, head)) = row else {
             return Err(encoding("dataset not found"));
         };
+        let dataset_spec: DatasetSpec =
+            serde_json::from_str(&spec_text).map_err(|e| encoding(e.to_string()))?;
         let head_revision = Revision(u32_from_i64(head)?);
         if revision != Revision(0) {
             return Err(encoding("revision not found"));
@@ -145,16 +156,28 @@ impl ProjectStore {
 
         let mut stmt = self
             .conn
-            .prepare("SELECT spec FROM data_column WHERE dataset_id = ?1 ORDER BY source_col")?;
-        let specs = stmt.query_map(params![dataset.0.to_string()], |row| {
-            row.get::<_, String>(0)
-        })?;
-        let mut columns = Vec::new();
-        for spec in specs {
-            let text = spec?;
+            .prepare("SELECT id, spec FROM data_column WHERE dataset_id = ?1")?;
+        let rows: Vec<Result<(String, String), rusqlite::Error>> = stmt
+            .query_map(params![dataset.0.to_string()], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect();
+        let mut by_id: BTreeMap<String, Column> = BTreeMap::new();
+        for row in rows {
+            let (id, text): (String, String) = row?;
             let column: Column =
                 serde_json::from_str(&text).map_err(|e| encoding(e.to_string()))?;
+            by_id.insert(id, column);
+        }
+        let mut columns = Vec::with_capacity(dataset_spec.column_order.len());
+        for id in &dataset_spec.column_order {
+            let column = by_id
+                .remove(id)
+                .ok_or_else(|| encoding("dataset column order mismatch"))?;
             columns.push(column);
+        }
+        if !by_id.is_empty() {
+            return Err(encoding("dataset has extra columns"));
         }
 
         let mut cells = Vec::new();

@@ -41,3 +41,6 @@ Chỉ ghi các quyết định tự chủ không ảnh hưởng kết quả nghi
 | 2026-12-30 | P1.6 | `load_view` hỗ trợ base revision 0; revision khác trả lỗi encoding | Patch/revision làm ở P4, không giả vờ hỗ trợ |
 | 2026-12-30 | P1.6 | `AuditEvent` enum 16 loại ở `acc-model`, thêm `write_event` | Đủ kiểu audit theo architecture/08, vẫn giữ `AuditEntry` cho metadata |
 | 2026-12-30 | P1.6 | Header proposal chọn dòng text ≥2 ô đầu tiên; total row theo từ khóa Tổng/Tong/Total; `TableSpec.date_1904` do caller xác nhận | Heuristic tối thiểu, ghi rõ giới hạn để cải thiện khi có fixture thực |
+| 2026-12-30 | P1.6 fix | Lưu `column_order` trong `dataset.spec` JSON và load theo thứ tự này | Giữ đúng thứ tự cột theo TableSpec, tránh hash mismatch khi spec đảo cột |
+| 2026-12-30 | P1.6 fix | Thêm `CellMetadata.invalid: Option<InvalidReason>`; build_dataset gán lý do khi conversion fail | Không để ngày invalid giống ô trống; P2.1 dùng lại lý do |
+| 2026-12-30 | P1.6 fix | Nhận diện total row chỉ khớp chính xác từ khóa Tổng/Tổng cộng/Total/Tong/Tong cong | Tránh bắt nhầm tên công ty như "Tổng công ty ABC" |
