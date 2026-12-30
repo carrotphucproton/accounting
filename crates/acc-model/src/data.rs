@@ -1,0 +1,137 @@
+//! Dataset, column and project structures.
+
+use crate::{
+    ColumnId, DatasetId, FormatId, Formula, LogicalType, ModelError, NormSpec, ProjectId, RawValue,
+    Sha256, SheetId,
+};
+use chrono::{NaiveDate, NaiveDateTime};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Region {
+    pub start_row: u32,
+    pub start_col: u16,
+    pub end_row: u32,
+    pub end_col: u16,
+}
+
+impl Region {
+    /// Reject regions whose end is before their start.
+    pub fn new(
+        start_row: u32,
+        start_col: u16,
+        end_row: u32,
+        end_col: u16,
+    ) -> Result<Self, ModelError> {
+        if end_row < start_row || end_col < start_col {
+            return Err(ModelError::InvalidRegion);
+        }
+        Ok(Self {
+            start_row,
+            start_col,
+            end_row,
+            end_col,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "logical", content = "values", rename_all = "snake_case")]
+pub enum ColumnValues {
+    Text(Vec<Option<Box<str>>>),
+    Code(Vec<Option<Box<str>>>),
+    Integer(Vec<Option<i64>>),
+    Decimal(Vec<Option<Decimal>>),
+    Money(Vec<Option<Decimal>>),
+    Date(Vec<Option<NaiveDate>>),
+    DateTime(Vec<Option<NaiveDateTime>>),
+    Bool(Vec<Option<bool>>),
+}
+
+impl ColumnValues {
+    #[must_use]
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Text(v) | Self::Code(v) => v.len(),
+            Self::Integer(v) => v.len(),
+            Self::Decimal(v) | Self::Money(v) => v.len(),
+            Self::Date(v) => v.len(),
+            Self::DateTime(v) => v.len(),
+            Self::Bool(v) => v.len(),
+        }
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CellMetadata {
+    pub raw: Option<RawValue>,
+    pub formula: Option<Formula>,
+    pub number_format: Option<FormatId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ColumnData {
+    pub values: ColumnValues,
+    /// Sparse side data for cells with formulas, errors or formats.
+    pub sparse: BTreeMap<u32, CellMetadata>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Column {
+    pub id: ColumnId,
+    pub source_col: u16,
+    pub header: Box<str>,
+    pub logical: LogicalType,
+    pub norm: NormSpec,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Dataset {
+    pub id: DatasetId,
+    pub sheet: SheetId,
+    pub region: Region,
+    pub columns: Vec<Column>,
+    /// RowId -> sheet row.
+    pub source_rows: Vec<u32>,
+    pub cells: Vec<ColumnData>,
+    pub base_hash: Sha256,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RowClass {
+    Data,
+    Header,
+    Title,
+    Blank,
+    TotalRow,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Project {
+    pub id: ProjectId,
+    pub name: String,
+    pub schema_version: u32,
+}
+
+impl Project {
+    /// Deterministic hash of the project identity fields.
+    #[must_use]
+    pub fn content_hash(&self) -> Sha256 {
+        let id = self.id.0.to_string();
+        let version = self.schema_version.to_string();
+        Sha256::digest_canonical(&[
+            b"acc-model:project:v1",
+            id.as_bytes(),
+            self.name.as_bytes(),
+            version.as_bytes(),
+        ])
+    }
+}

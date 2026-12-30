@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Check the workspace crate dependency graph against MODULE_CONTRACTS section 0."""
+"""Check the workspace crate dependency graph against MODULE_CONTRACTS section 0.
+
+Checks normal, dev and build dependencies reported by cargo metadata.
+"""
 import json
 import subprocess
 import sys
