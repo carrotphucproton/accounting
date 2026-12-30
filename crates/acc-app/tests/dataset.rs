@@ -1,11 +1,11 @@
-use acc_engine::propose_table;
+use acc_engine::{RuleSet, inspect, propose_table};
 use acc_ingest::{
     CancelToken, CollectingSink, Limits, ProjectDirs, RawCell, RawSheet, SheetMeta,
     SheetVisibility, build_dataset, guard_and_store, reader_for,
 };
 use acc_model::{
-    AuditEvent, ColumnSpec, DatasetId, DatasetRow, LogicalType, NormSpec, PageReq, RawValue,
-    Region, Revision, RowClass, SheetId, TableSpec,
+    AuditEvent, ColumnSpec, DatasetId, DatasetRow, DatasetView, LogicalType, NormSpec, PageReq,
+    RawValue, Region, Revision, RowClass, SheetId, TableSpec,
 };
 use acc_store::{AuditEntry, ProjectStore};
 use serde_json::json;
@@ -478,4 +478,71 @@ fn invalid_date_keeps_explicit_reason_in_metadata() {
         sparse.get(&2).and_then(|m| m.invalid.clone()),
         Some(acc_model::InvalidReason::OutOfRange)
     );
+}
+
+#[test]
+fn zero_lost_risk_reads_sparse_number_metadata_on_code_column() {
+    let mut cells = vec![RawCell {
+        row: 0,
+        col: 0,
+        value: RawValue::Text("code".into()),
+        formula: None,
+        number_format: None,
+    }];
+    cells.push(RawCell {
+        row: 1,
+        col: 0,
+        value: RawValue::Number(7.0),
+        formula: None,
+        number_format: None,
+    });
+    cells.push(RawCell {
+        row: 2,
+        col: 0,
+        value: RawValue::Number(8.0),
+        formula: None,
+        number_format: Some("000000".into()),
+    });
+    let sheet = RawSheet {
+        meta: SheetMeta {
+            name: "CodeSheet".into(),
+            visibility: SheetVisibility::Visible,
+            hidden_rows: Vec::new(),
+            hidden_cols: Vec::new(),
+            merged: Vec::new(),
+        },
+        cells,
+    };
+    let spec = TableSpec {
+        dataset: DatasetId::from_u128(401),
+        sheet: SheetId::from_u128(402),
+        region: Region::new(0, 0, 2, 0).unwrap_or_else(|e| panic!("{e}")),
+        header_row: 0,
+        data_start_row: 1,
+        total_rows: Vec::new(),
+        date_1904: false,
+        columns: vec![ColumnSpec {
+            source_col: 0,
+            header: "code".into(),
+            logical: LogicalType::Code,
+            norm: NormSpec::default(),
+        }],
+    };
+    let (dataset, _) = match build_dataset(&sheet, &spec) {
+        Ok(v) => v,
+        Err(e) => panic!("build: {e}"),
+    };
+    let view = DatasetView {
+        dataset,
+        revision: Revision(0),
+        head_revision: Revision(0),
+    };
+    let report = inspect(&view, &RuleSet::builtin(), &CancelToken::new())
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let findings: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|f| f.rule.0.as_ref() == "Q-ZERO-LOST-RISK")
+        .collect();
+    assert_eq!(findings.len(), 1);
 }

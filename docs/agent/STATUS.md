@@ -17,7 +17,7 @@ Cập nhật: 2026-12-30.
 | P1.6 fix | Giữ thứ tự cột theo TableSpec khi lưu/đọc, ghi invalid reason vào metadata, siết nhận diện dòng tổng | xem commit P1.6 fix |
 | P1.7 fix | Input IPC strict, CSP strict, import rollback/ticket giữ, preview cache theo (row,col), validate DatasetId, UI hiện lỗi/cảnh báo sheet | xem commit P1.7 fix |
 | P2.1 fix | NFC ghép bù mọi thứ tự dấu, code ưu tiên trước date/separator, Number→Code, pattern d/M/yy, precision sau làm tròn | xem commit P2.1 fix |
-| P2.2 | Profiling cột, Rule trait/RuleSet/inspect, 15 built-in rules, fixture test | xem commit P2.2 |
+| P2.2 | Profiling cột, Rule trait/RuleSet/inspect, 15 built-in rules, fixture test | xem commit P2.2 + P2.2 fix |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
@@ -78,9 +78,9 @@ Cập nhật: 2026-12-30.
   - `NormSpec.profile` hiện dùng chuỗi quy ước (`strict`, `code`, `integer`, `date1904`); chưa có registry profile versioned.
 - Quality (P2.2):
   - Đã có `profile(view) -> Vec<ColumnProfile>` (chỉ dòng Data), `Rule` trait, `RuleSet`, `inspect()` với RuleStatus Ran/Skipped/Errored và fingerprint finding.
-  - 15 built-in rule id theo architecture/07; `Q-SCHEMA-DIFF` trả `Skipped` vì chưa có bảng so sánh; `Q-TAXID-SHAPE` chỉ chạy khi cấu hình cột; `Q-ZERO-LOST-RISK` chỉ thấy ô có sparse metadata; `Q-OUTLIER-MAD` dùng ngưỡng xấp xỉ 3*MAD (chưa phải robust z-score đầy đủ); `Q-NAME-VARIANT` finding chưa có cell refs chi tiết.
+  - 15 built-in rule id theo architecture/07; `Q-SCHEMA-DIFF` trả `Skipped` vì chưa có bảng so sánh; `Q-TAXID-SHAPE` chỉ chạy khi cấu hình cột; `Q-ZERO-LOST-RISK` thấy sparse metadata (build_dataset ghi Number + number_format cho cột Code); `Q-DUP-KEY` ghép tuple nhiều cột và phát 1 finding/nhóm; `Q-CODE-ZERO` chỉ bắn khi có >=2 chuỗi khác nhau; `Q-OUTLIER-MAD` dùng ngưỡng xấp xỉ 3*MAD (chưa phải robust z-score đầy đủ); `Q-NAME-VARIANT` finding chưa có cell refs chi tiết.
   - `RuleConfig` hiện có rule/severity/columns/params; rule JSON declarative đầy đủ để P2.3.
-  - `inspect` chạy tuần tự theo priority/id, chưa có topological depends_on đầy đủ; cancel trả lỗi `RES-6001`.
+  - `inspect` kiểm tra trùng id/thiếu phụ thuộc/chu trình `depends_on` (VAL-3003/VAL-3004), sắp topo trước priority/id; cancel được kiểm tra định kỳ mỗi 4096 dòng trong các vòng lặp row và trả `RES-6001`.
 - Ingest (P1.5 fix):
   - Hidden rows/cols chỉ có cho OOXML; `.xls` không có và reader trả cảnh báo `ING-W001` (hidden) + `ING-W002` (styles).
   - `.xls` đọc bằng range calamine trong bộ nhớ, không streaming cell; `.xls` mã hoá CFB trả `ING-2003`.

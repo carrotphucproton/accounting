@@ -29,6 +29,17 @@ pub trait FindingSink {
 pub struct RuleContext<'a> {
     pub view: &'a DatasetView,
     pub profiles: &'a [ColumnProfile],
+    pub cancel: &'a CancelToken,
+}
+
+impl RuleContext<'_> {
+    fn check_cancel(&self, row_idx: usize) -> Result<(), RuleError> {
+        if row_idx % 4096 == 0 && self.cancel.is_cancelled() {
+            Err(RuleError::new("RES-6001", "cancelled"))
+        } else {
+            Ok(())
+        }
+    }
 }
 
 pub trait Rule: Send + Sync {
@@ -369,6 +380,7 @@ impl Rule for BuiltinRule {
             BuiltinKind::Required => {
                 for (col_idx, col_id) in columns_for(view, cfg, |_| true) {
                     for &row_idx in &rows {
+                        ctx.check_cancel(row_idx)?;
                         if value_at(view, col_idx, row_idx) == Normalized::Missing {
                             out.emit(finding(
                                 meta,
@@ -387,6 +399,7 @@ impl Rule for BuiltinRule {
             BuiltinKind::TypeCheck => {
                 for (col_idx, col_id) in columns_for(view, cfg, |_| true) {
                     for &row_idx in &rows {
+                        ctx.check_cancel(row_idx)?;
                         if let Normalized::Invalid(reason) = value_at(view, col_idx, row_idx) {
                             let mut params = BTreeMap::new();
                             params.insert("reason".into(), reason_tag(&reason).into());
@@ -410,6 +423,7 @@ impl Rule for BuiltinRule {
                         || c.logical == acc_model::LogicalType::DateTime
                 }) {
                     for &row_idx in &rows {
+                        ctx.check_cancel(row_idx)?;
                         if let Normalized::Invalid(reason) = value_at(view, col_idx, row_idx) {
                             let mut params = BTreeMap::new();
                             params.insert("reason".into(), reason_tag(&reason).into());
@@ -431,31 +445,37 @@ impl Rule for BuiltinRule {
                 if cfg.columns.is_empty() {
                     return Ok(());
                 }
-                for (col_idx, col_id) in columns_for(view, cfg, |_| true) {
-                    let mut groups: BTreeMap<String, Vec<(usize, acc_model::RowId)>> =
-                        BTreeMap::new();
-                    for &row_idx in &rows {
-                        let key = normalized_key(&value_at(view, col_idx, row_idx));
-                        if !key.is_empty() {
-                            groups
-                                .entry(key)
-                                .or_default()
-                                .push((row_idx, row_of(view, row_idx)));
-                        }
+                let key_cols: Vec<(usize, ColumnId)> = cfg
+                    .columns
+                    .iter()
+                    .filter_map(|id| column_index(view, id).map(|idx| (idx, *id)))
+                    .collect();
+                let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+                for &row_idx in &rows {
+                    ctx.check_cancel(row_idx)?;
+                    let mut key = String::new();
+                    for (col_idx, _) in &key_cols {
+                        key.push_str(&normalized_key(&value_at(view, *col_idx, row_idx)));
+                        key.push('\u{1f}');
                     }
-                    for (_, group) in groups {
-                        if group.len() > 1 {
-                            let cells: Vec<CellRef> = group
-                                .iter()
-                                .map(|(_, row)| CellRef {
-                                    column: col_id,
-                                    row: *row,
-                                })
-                                .collect();
-                            let mut params = BTreeMap::new();
-                            params.insert("count".into(), group.len().to_string());
-                            out.emit(finding(meta, severity, cells, "q.dup-key", params));
+                    if !key.is_empty() {
+                        groups.entry(key).or_default().push(row_idx);
+                    }
+                }
+                for (_, group) in groups {
+                    if group.len() > 1 {
+                        let mut cells = Vec::new();
+                        for row_idx in &group {
+                            for (_, col_id) in &key_cols {
+                                cells.push(CellRef {
+                                    column: *col_id,
+                                    row: row_of(view, *row_idx),
+                                });
+                            }
                         }
+                        let mut params = BTreeMap::new();
+                        params.insert("count".into(), group.len().to_string());
+                        out.emit(finding(meta, severity, cells, "q.dup-key", params));
                     }
                 }
             }
@@ -465,6 +485,7 @@ impl Rule for BuiltinRule {
                 }
                 for (col_idx, col_id) in columns_for(view, cfg, |_| true) {
                     for &row_idx in &rows {
+                        ctx.check_cancel(row_idx)?;
                         let Some(text) = text_value(&value_at(view, col_idx, row_idx)) else {
                             continue;
                         };
@@ -492,6 +513,7 @@ impl Rule for BuiltinRule {
             BuiltinKind::DupRow => {
                 let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
                 for &row_idx in &rows {
+                    ctx.check_cancel(row_idx)?;
                     let mut key = String::new();
                     for col_idx in 0..view.dataset.columns.len() {
                         key.push_str(&normalized_key(&value_at(view, col_idx, row_idx)));
@@ -521,6 +543,7 @@ impl Rule for BuiltinRule {
                         || c.logical == acc_model::LogicalType::Code
                 }) {
                     for &row_idx in &rows {
+                        ctx.check_cancel(row_idx)?;
                         let Some(text) = text_value(&value_at(view, col_idx, row_idx)) else {
                             continue;
                         };
@@ -545,6 +568,7 @@ impl Rule for BuiltinRule {
                 {
                     let mut groups: BTreeMap<String, Vec<(usize, String)>> = BTreeMap::new();
                     for &row_idx in &rows {
+                        ctx.check_cancel(row_idx)?;
                         let Some(text) = text_value(&value_at(view, col_idx, row_idx)) else {
                             continue;
                         };
@@ -557,7 +581,11 @@ impl Rule for BuiltinRule {
                         groups.entry(key).or_default().push((row_idx, text));
                     }
                     for (_, group) in groups {
-                        if group.len() > 1 {
+                        let mut distinct: BTreeSet<&str> = BTreeSet::new();
+                        for (_, text) in &group {
+                            distinct.insert(text.as_str());
+                        }
+                        if distinct.len() >= 2 {
                             let cells: Vec<CellRef> = group
                                 .iter()
                                 .map(|(row_idx, _)| CellRef {
@@ -610,6 +638,7 @@ impl Rule for BuiltinRule {
                 {
                     let mut groups: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
                     for &row_idx in &rows {
+                        ctx.check_cancel(row_idx)?;
                         if let (Some(code), Some(name)) = (
                             text_value(&value_at(view, code_idx, row_idx)),
                             text_value(&value_at(view, name_idx, row_idx)),
@@ -663,6 +692,7 @@ impl Rule for BuiltinRule {
             BuiltinKind::Precision => {
                 for (col_idx, col_id) in columns_for(view, cfg, |_| true) {
                     for &row_idx in &rows {
+                        ctx.check_cancel(row_idx)?;
                         if value_at(view, col_idx, row_idx)
                             == Normalized::Invalid(InvalidReason::PrecisionLost)
                         {
@@ -687,6 +717,7 @@ impl Rule for BuiltinRule {
                     let mut data_sum = Decimal::ZERO;
                     let mut have_data = false;
                     for &row_idx in &rows {
+                        ctx.check_cancel(row_idx)?;
                         if let Some(value) = decimal_value(&value_at(view, col_idx, row_idx))
                             && let Some(next) = data_sum.checked_add(value)
                         {
@@ -729,6 +760,7 @@ impl Rule for BuiltinRule {
                 {
                     let mut values: Vec<(usize, Decimal)> = Vec::new();
                     for &row_idx in &rows {
+                        ctx.check_cancel(row_idx)?;
                         if let Some(value) = decimal_value(&value_at(view, col_idx, row_idx)) {
                             values.push((row_idx, value));
                         }
@@ -812,6 +844,43 @@ fn spec_from_view(view: &DatasetView) -> TableSpec {
     }
 }
 
+fn ordered_rules(rule_set: &RuleSet) -> Result<Vec<&dyn Rule>, RuleError> {
+    let mut by_id: BTreeMap<String, &dyn Rule> = BTreeMap::new();
+    for rule in &rule_set.rules {
+        let id = rule.meta().id.0.to_string();
+        if by_id.insert(id.clone(), rule.as_ref()).is_some() {
+            return Err(RuleError::new("VAL-3003", "duplicate rule id"));
+        }
+    }
+    let mut ordered: Vec<&dyn Rule> = Vec::new();
+    let mut remaining: Vec<&dyn Rule> = rule_set.rules.iter().map(Box::as_ref).collect();
+    while !remaining.is_empty() {
+        let mut ready: Vec<&dyn Rule> = Vec::new();
+        for rule in &remaining {
+            let deps = &rule.meta().depends_on;
+            if deps.iter().all(|dep| {
+                by_id
+                    .get(dep.0.as_ref())
+                    .is_none_or(|_| ordered.iter().any(|r| r.meta().id == *dep))
+            }) {
+                ready.push(*rule);
+            }
+        }
+        if ready.is_empty() {
+            return Err(RuleError::new(
+                "VAL-3004",
+                "depends_on cycle or missing rule",
+            ));
+        }
+        ready.sort_by_key(|rule| (rule.meta().priority, rule.meta().id.0.clone()));
+        for rule in ready {
+            ordered.push(rule);
+            remaining.retain(|r| r.meta().id != rule.meta().id);
+        }
+    }
+    Ok(ordered)
+}
+
 pub fn inspect(
     view: &DatasetView,
     rule_set: &RuleSet,
@@ -821,10 +890,10 @@ pub fn inspect(
     let ctx = RuleContext {
         view,
         profiles: &profiles,
+        cancel,
     };
     let schema = spec_from_view(view);
-    let mut ordered: Vec<&Box<dyn Rule>> = rule_set.rules.iter().collect();
-    ordered.sort_by_key(|rule| (rule.meta().priority, rule.meta().id.0.clone()));
+    let ordered = ordered_rules(rule_set)?;
     let mut findings = Vec::new();
     let mut rule_reports = Vec::new();
     let mut incomplete = false;
@@ -859,6 +928,9 @@ pub fn inspect(
             incomplete = true;
             RuleStatus::Errored(err.message)
         } else if let Err(err) = rule.evaluate(&ctx, &cfg, &mut collector) {
+            if err.code == "RES-6001" {
+                return Err(err);
+            }
             incomplete = true;
             RuleStatus::Errored(err.message)
         } else {

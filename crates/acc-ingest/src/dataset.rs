@@ -297,7 +297,9 @@ pub fn build_dataset(
                 && (cell.formula.is_some()
                     || matches!(cell.value, RawValue::Error(_))
                     || cell.number_format.is_some()
-                    || class != RowClass::Data)
+                    || class != RowClass::Data
+                    || (column_spec.logical == LogicalType::Code
+                        && matches!(cell.value, RawValue::Number(_))))
             {
                 sparse
                     .entry(u32::try_from(idx).map_err(|_| ModelError::InvalidDataset)?)

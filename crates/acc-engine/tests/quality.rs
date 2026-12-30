@@ -228,3 +228,169 @@ fn default_builtin_set_is_deterministic_and_complete() {
     assert_eq!(r1.findings.len(), 0);
     let _ = InvalidReason::PrecisionLost;
 }
+
+#[test]
+fn dup_key_uses_column_tuple_and_emits_one_finding_per_group() {
+    let mut rows = vec![
+        ("X".to_string(), 1_i64),
+        ("X".to_string(), 2),
+        ("Y".to_string(), 1),
+    ];
+    let build = |rows: &[(String, i64)]| {
+        let columns = vec![
+            col(1, LogicalType::Text, "a"),
+            col(2, LogicalType::Integer, "b"),
+        ];
+        let cells = vec![
+            ColumnData {
+                values: ColumnValues::Text(
+                    rows.iter()
+                        .map(|(a, _)| Some(Box::from(a.as_str())))
+                        .collect(),
+                ),
+                sparse: BTreeMap::new(),
+            },
+            ColumnData {
+                values: ColumnValues::Integer(rows.iter().map(|(_, b)| Some(*b)).collect()),
+                sparse: BTreeMap::new(),
+            },
+        ];
+        view(columns, cells, vec![RowClass::Data; rows.len()])
+    };
+    let set = RuleSet::builtin().with_config(cfg("Q-DUP-KEY", vec![1, 2]));
+    let report =
+        inspect(&build(&rows), &set, &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        report
+            .findings
+            .iter()
+            .filter(|f| f.rule.0.as_ref() == "Q-DUP-KEY")
+            .count(),
+        0
+    );
+    rows.push(("X".to_string(), 1));
+    let report =
+        inspect(&build(&rows), &set, &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        report
+            .findings
+            .iter()
+            .filter(|f| f.rule.0.as_ref() == "Q-DUP-KEY")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn code_zero_only_fires_on_distinct_strings() {
+    let build = |values: Vec<&str>| {
+        let columns = vec![col(1, LogicalType::Code, "code")];
+        let cells = vec![ColumnData {
+            values: ColumnValues::Code(values.iter().map(|v| Some(Box::from(*v))).collect()),
+            sparse: BTreeMap::new(),
+        }];
+        view(columns, cells, vec![RowClass::Data; values.len()])
+    };
+    let set = RuleSet::builtin();
+    let same = inspect(&build(vec!["001", "001"]), &set, &CancelToken::new())
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(
+        !same
+            .findings
+            .iter()
+            .any(|f| f.rule.0.as_ref() == "Q-CODE-ZERO")
+    );
+    let mixed = inspect(&build(vec!["001", "1"]), &set, &CancelToken::new())
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        mixed
+            .findings
+            .iter()
+            .filter(|f| f.rule.0.as_ref() == "Q-CODE-ZERO")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn cancel_returns_res_6001_from_rule_loop() {
+    let n = 200_000usize;
+    let columns = vec![
+        col(1, LogicalType::Text, "a"),
+        col(2, LogicalType::Integer, "b"),
+    ];
+    let cells = vec![
+        ColumnData {
+            values: ColumnValues::Text(vec![Some("X".into()); n]),
+            sparse: BTreeMap::new(),
+        },
+        ColumnData {
+            values: ColumnValues::Integer(vec![Some(1_i64); n]),
+            sparse: BTreeMap::new(),
+        },
+    ];
+    let view = view(columns, cells, vec![RowClass::Data; n]);
+    let token = CancelToken::new();
+    let child = token.clone();
+    let handle = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        child.cancel();
+    });
+    let set = RuleSet::builtin().with_config(cfg("Q-DUP-KEY", vec![1, 2]));
+    let result = inspect(&view, &set, &token);
+    let _ = handle.join();
+    assert_eq!(result.err().map(|e| e.code), Some("RES-6001"));
+}
+
+struct DummyRule {
+    meta: acc_model::RuleMeta,
+}
+
+impl acc_engine::Rule for DummyRule {
+    fn meta(&self) -> &acc_model::RuleMeta {
+        &self.meta
+    }
+
+    fn validate_config(
+        &self,
+        _cfg: &RuleConfig,
+        _schema: &acc_model::TableSpec,
+    ) -> Result<(), acc_engine::RuleError> {
+        Ok(())
+    }
+
+    fn evaluate(
+        &self,
+        _ctx: &acc_engine::RuleContext<'_>,
+        _cfg: &RuleConfig,
+        _out: &mut dyn acc_engine::FindingSink,
+    ) -> Result<(), acc_engine::RuleError> {
+        Ok(())
+    }
+}
+
+fn dummy(id: &str, deps: Vec<&str>, priority: u16) -> Box<dyn acc_engine::Rule> {
+    Box::new(DummyRule {
+        meta: acc_model::RuleMeta {
+            id: RuleId(id.into()),
+            version: 1,
+            class: acc_model::RuleClass::SoftValidation,
+            default_severity: acc_model::Severity::Warning,
+            depends_on: deps.into_iter().map(|d| RuleId(d.into())).collect(),
+            priority,
+        },
+    })
+}
+
+#[test]
+fn rule_set_rejects_depends_on_cycle() {
+    let columns = vec![col(1, LogicalType::Text, "txt")];
+    let cells = vec![ColumnData {
+        values: ColumnValues::Text(vec![Some(Box::from("a"))]),
+        sparse: BTreeMap::new(),
+    }];
+    let view = view(columns, cells, vec![RowClass::Data]);
+    let set = RuleSet::new(vec![dummy("A", vec!["B"], 1), dummy("B", vec!["A"], 2)]);
+    let result = inspect(&view, &set, &CancelToken::new());
+    assert_eq!(result.err().map(|e| e.code), Some("VAL-3004"));
+}
