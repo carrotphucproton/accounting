@@ -14,7 +14,7 @@ pub struct RuleError {
 }
 
 impl RuleError {
-    fn new(code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn new(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             code,
             message: message.into(),
@@ -33,7 +33,7 @@ pub struct RuleContext<'a> {
 }
 
 impl RuleContext<'_> {
-    fn check_cancel(&self, row_idx: usize) -> Result<(), RuleError> {
+    pub(crate) fn check_cancel(&self, row_idx: usize) -> Result<(), RuleError> {
         if row_idx % 4096 == 0 && self.cancel.is_cancelled() {
             Err(RuleError::new("RES-6001", "cancelled"))
         } else {
@@ -209,6 +209,12 @@ impl RuleSet {
     }
 
     #[must_use]
+    pub fn with_rules(mut self, mut rules: Vec<Box<dyn Rule>>) -> Self {
+        self.rules.append(&mut rules);
+        self
+    }
+
+    #[must_use]
     pub fn with_config(mut self, config: RuleConfig) -> Self {
         self.configs.insert(config.rule.clone(), config);
         self
@@ -248,7 +254,7 @@ fn normalized_key(value: &Normalized) -> String {
     }
 }
 
-fn data_rows(view: &DatasetView) -> Vec<usize> {
+pub(crate) fn data_rows(view: &DatasetView) -> Vec<usize> {
     view.dataset
         .row_classes
         .iter()
@@ -257,11 +263,11 @@ fn data_rows(view: &DatasetView) -> Vec<usize> {
         .collect()
 }
 
-fn column_index(view: &DatasetView, id: &ColumnId) -> Option<usize> {
+pub(crate) fn column_index(view: &DatasetView, id: &ColumnId) -> Option<usize> {
     view.dataset.columns.iter().position(|c| &c.id == id)
 }
 
-fn value_at(view: &DatasetView, col_idx: usize, row_idx: usize) -> Normalized {
+pub(crate) fn value_at(view: &DatasetView, col_idx: usize, row_idx: usize) -> Normalized {
     let Some(column) = view.dataset.columns.get(col_idx) else {
         return Normalized::Missing;
     };
@@ -272,7 +278,7 @@ fn value_at(view: &DatasetView, col_idx: usize, row_idx: usize) -> Normalized {
         .normalized_at(row_idx, column.norm.currency.as_ref())
 }
 
-fn row_of(view: &DatasetView, row_idx: usize) -> acc_model::RowId {
+pub(crate) fn row_of(view: &DatasetView, row_idx: usize) -> acc_model::RowId {
     view.dataset
         .row_classes
         .iter()
@@ -283,7 +289,7 @@ fn row_of(view: &DatasetView, row_idx: usize) -> acc_model::RowId {
         .unwrap_or(acc_model::RowId(0))
 }
 
-fn finding(
+pub(crate) fn finding(
     meta: &RuleMeta,
     severity: Severity,
     cells: Vec<CellRef>,

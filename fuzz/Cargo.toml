@@ -28,3 +28,10 @@ doc = false
 bench = false
 
 [workspace]
+
+[[bin]]
+name = "rule_json"
+path = "fuzz_targets/rule_json.rs"
+test = false
+doc = false
+bench = false

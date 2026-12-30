@@ -65,3 +65,6 @@ Chỉ ghi các quyết định tự chủ không ảnh hưởng kết quả nghi
 | 2026-12-30 | P2.2 | Q-SCHEMA-DIFF trả Skipped; Q-OUTLIER-MAD ngưỡng 3*MAD xấp xỉ; Q-ZERO-LOST-RISK dựa sparse metadata | Ghi rõ giới hạn, bổ sung P2.3/khi có bảng so sánh |
 
 | 2026-12-30 | P2.2 fix | Cancellation kiểm định kỳ mỗi 4096 dòng trong vòng lặp row và trả `RES-6001` | Dataset lớn không bị treo khi người dùng hủy |
+| 2026-12-30 | P2.3 | Thêm crate `regex = "1"` (và `serde`, `serde_json`) cho acc-engine sau khi Hanzo duyệt; operator regex giới hạn pattern 512 byte | Architecture/07 yêu cầu regex tuyến tính; đã có trong lock, đã được duyệt |
+| 2026-12-30 | P2.3 | User rule JSON phải có dạng `{ "rules": [...] }`, `id` bắt đầu `U-`, version ≥ 1; operator đóng, unknown fields bị từ chối | Đúng architecture/07, fuzz an toàn, không script/SQL |
+| 2026-12-30 | P2.3 | `suggest` chỉ sinh đề xuất trim deterministic cho finding Q-SPACE/u.assert một ô; typo/NFC/date để sau | Không gợi ý khi chưa đủ bằng chứng; suggestion không mutate dữ liệu |

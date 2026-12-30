@@ -18,12 +18,13 @@ Cập nhật: 2026-12-30.
 | P1.7 fix | Input IPC strict, CSP strict, import rollback/ticket giữ, preview cache theo (row,col), validate DatasetId, UI hiện lỗi/cảnh báo sheet | xem commit P1.7 fix |
 | P2.1 fix | NFC ghép bù mọi thứ tự dấu, code ưu tiên trước date/separator, Number→Code, pattern d/M/yy, precision sau làm tròn | xem commit P2.1 fix |
 | P2.2 | Profiling cột, Rule trait/RuleSet/inspect, 15 built-in rules, fixture test | xem commit P2.2 + P2.2 fix |
+| P2.3 | Declarative user rules (JSON closed operators), suggestions, fuzz target rule JSON | xem commit P2.3 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P2.3**: declarative user rules, suggestions.
+- **P3.1**: naive reference reconciler (test only).
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -81,6 +82,11 @@ Cập nhật: 2026-12-30.
   - 15 built-in rule id theo architecture/07; `Q-SCHEMA-DIFF` trả `Skipped` vì chưa có bảng so sánh; `Q-TAXID-SHAPE` chỉ chạy khi cấu hình cột; `Q-ZERO-LOST-RISK` thấy sparse metadata (build_dataset ghi Number + number_format cho cột Code); `Q-DUP-KEY` ghép tuple nhiều cột và phát 1 finding/nhóm; `Q-CODE-ZERO` chỉ bắn khi có >=2 chuỗi khác nhau; `Q-OUTLIER-MAD` dùng ngưỡng xấp xỉ 3*MAD (chưa phải robust z-score đầy đủ); `Q-NAME-VARIANT` finding chưa có cell refs chi tiết.
   - `RuleConfig` hiện có rule/severity/columns/params; rule JSON declarative đầy đủ để P2.3.
   - `inspect` kiểm tra trùng id/thiếu phụ thuộc/chu trình `depends_on` (VAL-3003/VAL-3004), sắp topo trước priority/id; cancel được kiểm tra định kỳ mỗi 4096 dòng trong các vòng lặp row và trả `RES-6001`.
+- Declarative user rules & suggestions (P2.3):
+  - `parse_user_rules`/`parse_rule_set` nhận JSON `{ "rules": [...] }`, từ chối unknown fields/operator lạ/id không bắt đầu `U-`/version 0/trùng id/regex lỗi; operators đóng: `required, unique, equals, compare, in_set, length, regex, date_between, sum_equals`.
+  - `when` hỗ trợ mọi operator trừ `unique`; `unique` là assert theo cột, nhóm dòng trùng và phát 1 finding/nhóm; `regex` dùng crate `regex = "1"` đã được Hanzo duyệt, pattern giới hạn 512 byte.
+  - `suggest(view, findings)` hiện đề xuất trim cho finding `Q-SPACE`/`u.assert` một ô (deterministic, không sửa dữ liệu, `bulk_acceptable=true`); conflict được đánh dấu nếu hai suggestion khác giá trị cho cùng ô; chưa có suggestion cho typo/NFC/date vì chưa đủ bằng chứng tin cậy.
+  - Fuzz target `fuzz/fuzz_targets/rule_json.rs` parse JSON rule tùy ý; fuzz chưa chạy dài, mới compile qua workspace test.
 - Ingest (P1.5 fix):
   - Hidden rows/cols chỉ có cho OOXML; `.xls` không có và reader trả cảnh báo `ING-W001` (hidden) + `ING-W002` (styles).
   - `.xls` đọc bằng range calamine trong bộ nhớ, không streaming cell; `.xls` mã hoá CFB trả `ING-2003`.

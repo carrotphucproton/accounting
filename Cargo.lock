@@ -42,7 +42,10 @@ version = "0.1.0"
 dependencies = [
  "acc-model",
  "chrono",
+ "regex",
  "rust_decimal",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 //! Profiling and rule engine shared result types.
 
-use crate::{CellRef, ColumnId, LogicalType, RuleId, Severity, Sha256};
+use crate::{CellRef, ColumnId, LogicalType, Normalized, RuleId, Severity, Sha256};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -74,4 +74,20 @@ pub struct QualityReport {
     pub findings: Vec<Finding>,
     pub rules: Vec<RuleReport>,
     pub incomplete: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct SuggestionId(pub Sha256);
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Suggestion {
+    pub id: SuggestionId,
+    pub findings: Vec<Sha256>,
+    pub cell: CellRef,
+    pub current: Normalized,
+    pub proposed: Normalized,
+    pub evidence: Vec<String>,
+    pub bulk_acceptable: bool,
+    pub conflict: bool,
 }

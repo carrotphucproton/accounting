@@ -9,6 +9,8 @@ mod normalization;
 mod profile;
 mod proposal;
 mod rules;
+mod suggestion;
+mod user_rules;
 
 pub use normalization::normalize;
 pub use profile::profile;
@@ -16,3 +18,5 @@ pub use proposal::propose_table;
 pub use rules::{
     BuiltinRule, FindingSink, Rule, RuleContext, RuleError, RuleSet, builtin_rules, inspect,
 };
+pub use suggestion::suggest;
+pub use user_rules::{parse_rule_set, parse_user_rules};
