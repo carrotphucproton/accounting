@@ -6,7 +6,13 @@ use acc_model as _;
 
 mod nfc_table;
 mod normalization;
+mod profile;
 mod proposal;
+mod rules;
 
 pub use normalization::normalize;
+pub use profile::profile;
 pub use proposal::propose_table;
+pub use rules::{
+    BuiltinRule, FindingSink, Rule, RuleContext, RuleError, RuleSet, builtin_rules, inspect,
+};

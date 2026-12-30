@@ -45,6 +45,16 @@ uuid_id!(GroupId);
 uuid_id!(RuleSetId);
 uuid_id!(QualityRunId);
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RuleId(pub Box<str>);
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CellRef {
+    pub column: ColumnId,
+    pub row: RowId,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RowId(pub u32);

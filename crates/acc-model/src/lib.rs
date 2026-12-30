@@ -6,11 +6,13 @@
 #![forbid(unsafe_code)]
 
 mod audit;
+mod cancel;
 mod data;
 mod dataset;
 mod errors;
 mod ids;
 mod normalized;
+mod quality;
 mod raw;
 mod raw_sheet;
 mod review;
@@ -18,11 +20,13 @@ mod sha;
 mod task;
 
 pub use audit::*;
+pub use cancel::*;
 pub use data::*;
 pub use dataset::*;
 pub use errors::*;
 pub use ids::*;
 pub use normalized::*;
+pub use quality::*;
 pub use raw::*;
 pub use raw_sheet::*;
 pub use review::*;

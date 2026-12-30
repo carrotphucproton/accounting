@@ -1,6 +1,4 @@
 use crate::error::IngestError;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 pub use acc_model::{RawCell, RawSheet, SheetMeta, SheetVisibility};
 
@@ -129,31 +127,4 @@ impl ParseReport {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct CancelToken {
-    flag: Arc<AtomicBool>,
-}
-
-impl Default for CancelToken {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl CancelToken {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            flag: Arc::new(AtomicBool::new(false)),
-        }
-    }
-
-    pub fn cancel(&self) {
-        self.flag.store(true, Ordering::SeqCst);
-    }
-
-    #[must_use]
-    pub fn is_cancelled(&self) -> bool {
-        self.flag.load(Ordering::SeqCst)
-    }
-}
+pub use acc_model::CancelToken;

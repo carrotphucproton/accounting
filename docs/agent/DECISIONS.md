@@ -60,3 +60,6 @@ Chỉ ghi các quyết định tự chủ không ảnh hưởng kết quả nghi
 | 2026-12-30 | P2.1 | Giá trị |n| ≥ 1e15 hoặc vòng lặp precision trả `Invalid(PrecisionLost)` | Không tin dữ liệu vượt 15 chữ số (T04) |
 | 2026-12-30 | P2.1 fix | NFC sắp/ghép bù mọi hoán vị dấu combining (tối đa 4) trước khi tra bảng precomposed | Đáp ứng thứ tự dấu khác nhau và chuỗi tiếng Việt viết rời |
 | 2026-12-30 | P2.1 fix | Profile code/strip zeros xử lý trước detect date/separator; Number→Code; `d/M/yy`; check 1e15 sau làm tròn | Tránh lỗi phân loại và precision sau rounding |
+| 2026-12-30 | P2.2 | Rule engine dùng `Rule` trait + `BuiltinRule` enum; `RuleSet` map config theo RuleId; thứ tự priority/id | Đủ 15 rule, dễ thêm rule P2.3; chưa topo depends_on |
+| 2026-12-30 | P2.2 | Rule thiếu cấu hình cột cho Q-TAXID-SHAPE/Q-DUP-KEY/Q-NAME-VARIANT/Q-TOTAL-MISMATCH/Q-OUTLIER-MAD thì bỏ qua thay vì báo lỗi | Default builtin set sạch trên dataset không liên quan |
+| 2026-12-30 | P2.2 | Q-SCHEMA-DIFF trả Skipped; Q-OUTLIER-MAD ngưỡng 3*MAD xấp xỉ; Q-ZERO-LOST-RISK dựa sparse metadata | Ghi rõ giới hạn, bổ sung P2.3/khi có bảng so sánh |
