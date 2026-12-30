@@ -91,12 +91,7 @@ fn dataset_and_project_round_trip() {
     let dataset = Dataset {
         id: DatasetId(id(3)),
         sheet,
-        region: Region {
-            start_row: 0,
-            start_col: 0,
-            end_row: 1,
-            end_col: 1,
-        },
+        region: Region::new(0, 0, 1, 1).unwrap_or_else(|err| panic!("{err}")),
         columns: vec![Column {
             id: ColumnId(id(4)),
             source_col: 0,
@@ -124,11 +119,7 @@ fn dataset_and_project_round_trip() {
 fn task_and_error_round_trip() {
     check(TaskState::Cancelling);
     check(TaskKind::ImportBuild);
-    check(Progress {
-        stage: "parse".into(),
-        processed: 10,
-        total: Some(100),
-    });
+    check(Progress::new("parse", 10, Some(100)).unwrap_or_else(|err| panic!("{err}")));
     let err = AppError::new(
         "ING-2004",
         "error.file.limit",

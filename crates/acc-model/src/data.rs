@@ -10,14 +10,51 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "RegionDef")]
 pub struct Region {
-    pub start_row: u32,
-    pub start_col: u16,
-    pub end_row: u32,
-    pub end_col: u16,
+    start_row: u32,
+    start_col: u16,
+    end_row: u32,
+    end_col: u16,
+}
+
+#[derive(Deserialize)]
+struct RegionDef {
+    start_row: u32,
+    start_col: u16,
+    end_row: u32,
+    end_col: u16,
+}
+
+impl TryFrom<RegionDef> for Region {
+    type Error = ModelError;
+
+    fn try_from(def: RegionDef) -> Result<Self, Self::Error> {
+        Self::new(def.start_row, def.start_col, def.end_row, def.end_col)
+    }
 }
 
 impl Region {
+    #[must_use]
+    pub const fn start_row(&self) -> u32 {
+        self.start_row
+    }
+
+    #[must_use]
+    pub const fn start_col(&self) -> u16 {
+        self.start_col
+    }
+
+    #[must_use]
+    pub const fn end_row(&self) -> u32 {
+        self.end_row
+    }
+
+    #[must_use]
+    pub const fn end_col(&self) -> u16 {
+        self.end_col
+    }
+
     /// Reject regions whose end is before their start.
     pub fn new(
         start_row: u32,

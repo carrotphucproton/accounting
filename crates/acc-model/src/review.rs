@@ -79,17 +79,74 @@ pub struct FieldDiff {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "MatchGroupDef")]
 pub struct MatchGroup {
-    pub id: GroupId,
-    pub kind: MatchKind,
-    pub state: ReviewState,
-    pub a: Vec<RowId>,
-    pub b: Vec<RowId>,
-    pub proof: Proof,
-    pub diffs: Vec<FieldDiff>,
+    id: GroupId,
+    kind: MatchKind,
+    state: ReviewState,
+    a: Vec<RowId>,
+    b: Vec<RowId>,
+    proof: Proof,
+    diffs: Vec<FieldDiff>,
+}
+
+#[derive(Deserialize)]
+struct MatchGroupDef {
+    id: GroupId,
+    kind: MatchKind,
+    state: ReviewState,
+    a: Vec<RowId>,
+    b: Vec<RowId>,
+    proof: Proof,
+    diffs: Vec<FieldDiff>,
+}
+
+impl TryFrom<MatchGroupDef> for MatchGroup {
+    type Error = ModelError;
+
+    fn try_from(def: MatchGroupDef) -> Result<Self, Self::Error> {
+        Self::new(
+            def.id, def.kind, def.state, def.a, def.b, def.proof, def.diffs,
+        )
+    }
 }
 
 impl MatchGroup {
+    #[must_use]
+    pub const fn id(&self) -> GroupId {
+        self.id
+    }
+
+    #[must_use]
+    pub const fn kind(&self) -> MatchKind {
+        self.kind
+    }
+
+    #[must_use]
+    pub const fn state(&self) -> ReviewState {
+        self.state
+    }
+
+    #[must_use]
+    pub fn rows_a(&self) -> &[RowId] {
+        &self.a
+    }
+
+    #[must_use]
+    pub fn rows_b(&self) -> &[RowId] {
+        &self.b
+    }
+
+    #[must_use]
+    pub const fn proof(&self) -> &Proof {
+        &self.proof
+    }
+
+    #[must_use]
+    pub fn diffs(&self) -> &[FieldDiff] {
+        &self.diffs
+    }
+
     /// Validate structural preconditions of a match group:
     /// both sides non-empty, non-empty proof key, Group kind is 1:N,
     /// AutoConfirmed has no diffs, a one-to-one pair is unique per side,
@@ -187,16 +244,65 @@ pub enum DecisionAction {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", try_from = "DecisionDef")]
 pub struct Decision {
-    pub action: DecisionAction,
-    pub rows_a: Vec<RowId>,
-    pub rows_b: Vec<RowId>,
-    pub expected_row_hashes: Vec<Sha256>,
-    pub reason: Option<String>,
+    action: DecisionAction,
+    rows_a: Vec<RowId>,
+    rows_b: Vec<RowId>,
+    expected_row_hashes: Vec<Sha256>,
+    reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DecisionDef {
+    action: DecisionAction,
+    rows_a: Vec<RowId>,
+    rows_b: Vec<RowId>,
+    expected_row_hashes: Vec<Sha256>,
+    reason: Option<String>,
+}
+
+impl TryFrom<DecisionDef> for Decision {
+    type Error = ModelError;
+
+    fn try_from(def: DecisionDef) -> Result<Self, Self::Error> {
+        Self::new(
+            def.action,
+            def.rows_a,
+            def.rows_b,
+            def.expected_row_hashes,
+            def.reason,
+        )
+    }
 }
 
 impl Decision {
+    #[must_use]
+    pub const fn action(&self) -> DecisionAction {
+        self.action
+    }
+
+    #[must_use]
+    pub fn rows_a(&self) -> &[RowId] {
+        &self.rows_a
+    }
+
+    #[must_use]
+    pub fn rows_b(&self) -> &[RowId] {
+        &self.rows_b
+    }
+
+    #[must_use]
+    pub fn expected_row_hashes(&self) -> &[Sha256] {
+        &self.expected_row_hashes
+    }
+
+    #[must_use]
+    pub fn reason(&self) -> Option<&str> {
+        self.reason.as_deref()
+    }
+
     /// Confirm, reject and unmatch decisions need rows on both sides and expected
     /// row hashes; a note may be empty.
     pub fn new(

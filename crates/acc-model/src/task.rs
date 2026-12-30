@@ -25,13 +25,44 @@ pub enum TaskState {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "ProgressDef")]
 pub struct Progress {
-    pub stage: Box<str>,
-    pub processed: u64,
-    pub total: Option<u64>,
+    stage: Box<str>,
+    processed: u64,
+    total: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct ProgressDef {
+    stage: Box<str>,
+    processed: u64,
+    total: Option<u64>,
+}
+
+impl TryFrom<ProgressDef> for Progress {
+    type Error = ModelError;
+
+    fn try_from(def: ProgressDef) -> Result<Self, Self::Error> {
+        Self::new(&def.stage, def.processed, def.total)
+    }
 }
 
 impl Progress {
+    #[must_use]
+    pub fn stage(&self) -> &str {
+        &self.stage
+    }
+
+    #[must_use]
+    pub const fn processed(&self) -> u64 {
+        self.processed
+    }
+
+    #[must_use]
+    pub const fn total(&self) -> Option<u64> {
+        self.total
+    }
+
     /// Reject a progress counter above its declared total.
     pub fn new(stage: &str, processed: u64, total: Option<u64>) -> Result<Self, ModelError> {
         if total.is_some_and(|t| processed > t) {

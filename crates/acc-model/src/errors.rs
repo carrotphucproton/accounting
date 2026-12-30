@@ -87,20 +87,27 @@ pub struct Location {
 pub struct UserAction(pub Box<str>);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
+#[serde(try_from = "String")]
 pub struct ErrorCode(Box<str>);
+
+impl TryFrom<String> for ErrorCode {
+    type Error = ModelError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::new(&value)
+    }
+}
 
 impl ErrorCode {
     /// Reject codes without a known prefix or numeric suffix.
     pub fn new(code: &str) -> Result<Self, ModelError> {
-        let (prefix, suffix) = code.split_once('-').ok_or(ModelError::InvalidErrorCode)?;
+        let (_prefix, suffix) = code.split_once('-').ok_or(ModelError::InvalidErrorCode)?;
         if Category::from_code(code).is_none()
             || suffix.is_empty()
             || !suffix.chars().all(|c| c.is_ascii_digit())
         {
             return Err(ModelError::InvalidErrorCode);
         }
-        let _ = prefix;
         Ok(Self(code.into()))
     }
 
@@ -116,16 +123,55 @@ impl ErrorCode {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "AppErrorDef")]
 pub struct AppError {
-    pub code: ErrorCode,
-    pub category: Category,
-    pub severity: Severity,
-    pub message_key: Box<str>,
-    pub params: BTreeMap<String, SafeValue>,
-    pub context: Vec<Location>,
-    pub retryable: bool,
-    pub action: Option<UserAction>,
-    pub correlation_id: Uuid,
+    code: ErrorCode,
+    category: Category,
+    severity: Severity,
+    message_key: Box<str>,
+    params: BTreeMap<String, SafeValue>,
+    context: Vec<Location>,
+    retryable: bool,
+    action: Option<UserAction>,
+    correlation_id: Uuid,
+}
+
+#[derive(Deserialize)]
+struct AppErrorDef {
+    code: String,
+    category: Category,
+    severity: Severity,
+    message_key: Box<str>,
+    params: BTreeMap<String, SafeValue>,
+    context: Vec<Location>,
+    retryable: bool,
+    action: Option<UserAction>,
+    correlation_id: Uuid,
+}
+
+impl TryFrom<AppErrorDef> for AppError {
+    type Error = ModelError;
+
+    fn try_from(def: AppErrorDef) -> Result<Self, Self::Error> {
+        if def.message_key.is_empty() {
+            return Err(ModelError::InvalidMessageKey);
+        }
+        let code = ErrorCode::new(&def.code)?;
+        if def.category != code.category() {
+            return Err(ModelError::InvalidErrorCode);
+        }
+        Ok(Self {
+            code,
+            category: def.category,
+            severity: def.severity,
+            message_key: def.message_key,
+            params: def.params,
+            context: def.context,
+            retryable: def.retryable,
+            action: def.action,
+            correlation_id: def.correlation_id,
+        })
+    }
 }
 
 impl AppError {
@@ -156,5 +202,50 @@ impl AppError {
             action,
             correlation_id,
         })
+    }
+
+    #[must_use]
+    pub const fn code(&self) -> &ErrorCode {
+        &self.code
+    }
+
+    #[must_use]
+    pub const fn category(&self) -> Category {
+        self.category
+    }
+
+    #[must_use]
+    pub const fn severity(&self) -> Severity {
+        self.severity
+    }
+
+    #[must_use]
+    pub fn message_key(&self) -> &str {
+        &self.message_key
+    }
+
+    #[must_use]
+    pub const fn params(&self) -> &BTreeMap<String, SafeValue> {
+        &self.params
+    }
+
+    #[must_use]
+    pub fn context(&self) -> &[Location] {
+        &self.context
+    }
+
+    #[must_use]
+    pub const fn retryable(&self) -> bool {
+        self.retryable
+    }
+
+    #[must_use]
+    pub const fn action(&self) -> Option<&UserAction> {
+        self.action.as_ref()
+    }
+
+    #[must_use]
+    pub const fn correlation_id(&self) -> Uuid {
+        self.correlation_id
     }
 }
