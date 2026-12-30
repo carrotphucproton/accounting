@@ -126,3 +126,22 @@ pub enum TaskState { Queued, Running, Cancelling, Succeeded, Failed, Cancelled }
 Normalized values are derived: cached in memory, not persisted, except key and compare snapshots of matched or reviewed rows, so decisions stay explainable.
 
 Memory estimate to verify (X-04): 4 million cells at 24 to 48 bytes is about 100 to 200 MB per dataset, excluding strings.
+
+## Tạm thời — chốt ở P2/P3
+Các shape dưới đây được đặt tối thiểu trong `acc-model` (P1.2) vì tài liệu chưa định nghĩa đầy đủ. Chúng **chưa phải hợp đồng cuối** và sẽ được chốt khi làm P2/P3 (thay đổi public shape cần approval theo R-23).
+| Type | Shape tạm |
+|---|---|
+| `Region` | `start_row, start_col, end_row, end_col`; constructor từ chối end < start |
+| `NormSpec` | `profile: ProfileId, profile_version: u32, date_pattern: Option<Box<str>>, decimal_separator: Option<char>, grouping_separator: Option<char>, strip_leading_zeros: bool, currency: Option<CurrencyCode>` |
+| `ProfileId`, `StepId` | newtype bọc `Box<str>` |
+| `Trace` | `profile, profile_version, steps: Vec<StepId>` |
+| `InvalidReason` | `MissingValue, NotParseable, OutOfRange, AmbiguousDate, AmbiguousSeparator, Series60, NoCachedValue, FormulaError, PrecisionLost` |
+| `ExcelError` | `Null, Div0, Value, Ref, Name, Num, NotAvailable, Other(Box<str>)` |
+| `ColumnValues` | một nhánh typed `Vec<Option<T>>` cho `Text, Code, Integer, Decimal, Money, Date, DateTime, Bool` |
+| `ColumnData` | `values: ColumnValues` + `sparse: BTreeMap<u32, CellMetadata>` với `CellMetadata { raw, formula, number_format }` |
+| `TaskKind` | `ImportParse, ImportBuild, QualityRun, ReconRun, Export` |
+| `Progress` | `stage, processed, total: Option<u64>`; từ chối `processed > total` |
+| `Category`, `Severity`, `SafeValue`, `Location`, `UserAction` | enum/struct nhỏ cho `AppError`; `ErrorCode` validate prefix + chữ số theo architecture/14 |
+| `PassId`, `ColumnPair`, `Origin`, `SumCheck`, `FieldDiff`, `Signal`, `Conflict` | shape tối thiểu dùng trong `Proof`, `MatchGroup`, `Candidate` (architecture/06); sẽ chốt ở P3 |
+| `MatchGroup`, `Decision` | field private, chỉ tạo/đọc qua constructor + getter; serde `try_from` qua constructor để từ chối trạng thái không hợp lệ |
+

@@ -138,4 +138,6 @@ Each decision carries expected row hashes, is applied by `apply_decision` with b
 | I11 | in a run group, no A record is auto-confirmed in two runs |
 
 ## Large data
-Hash joins are O(n+m) expected. Partition keys by hash and process partitions in parallel, then sort output by key: deterministic regardless of thread count. Candidate generation is the only potentially quadratic step, so it is bounded by blocking. No spilling to disk in MVP: over the memory budget the run is refused with RES-6001.
+Hash joins are O(n+m) expected. Partition keys by hash and process partitions in parallel, then sort output by key: deterministic regardless of thread count. Candidate generation is the only potentially quadratic step, so it is bounded by blocking. No spilling to disk in MVP: over the memory budget the run is refused with RES-6001
+
+Các type chưa được mô tả đầy đủ (`PassId`, `ColumnPair`, `Origin`, `SumCheck`, `FieldDiff`, `Signal`, `Conflict`) có shape tạm liệt kê ở mục "Tạm thời — chốt ở P2/P3" của `04-data-architecture.md`; chốt ở P3.
