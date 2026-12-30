@@ -13,12 +13,13 @@ Cập nhật: 2026-12-30.
 | P1.4 | Task orchestrator + logging, panic hook an toàn (P1.5) | `4946dba` |
 | P1.5 | File guard, streaming reader XLSX/XLS, hidden metadata pass, fuzz targets | `cc0c09d` |
 | P1.5 fix | Sửa 9 điểm kiểm tra độc lập: guard trên temp copy, preflight ZIP, hash streaming, xmlmeta theo rel, verify hash khi đọc, cảnh báo capability, giới hạn sheet/hidden, fixture + test | `ed6ba1a` |
+| P1.5b | Write API ép audit event ở mức kiểu bằng `AuditEntry`, compile-fail doctest, rà mọi đường ghi | xem commit P1.5b |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P1.5b**: write API ép mọi thay đổi dữ liệu kèm audit event ở mức kiểu (không dựa vào quy ước); cần compile-fail test không có audit. Sau đó mới P1.6.
+- **P1.6**: header proposal, dataset build, dataset persistence (`save_dataset`, `load_view`, paged `dataset_page`), full `AuditEvent` enum.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -34,7 +35,8 @@ Cập nhật: 2026-12-30.
   - `ProjectStore` trait `load_view`/`page` chưa làm (P1.6).
   - Backup hiện chỉ DB migration bằng `VACUUM INTO`, chưa gồm `sources/`, chưa có restore test (P5.2).
   - Audit event chưa có enum `AuditEvent` đầy đủ (P1.6); lỗi chỉ lưu URL/code ngắn.
-  - Chưa có cơ chế ép audit ở mức kiểu (đang chờ P1.5b); audit chỉ là tamper-evident, không chống giả mạo khi kẻ tấn công ghi được file.
+  - Đã có write API ép audit ở mức kiểu (P1.5b); audit chỉ là tamper-evident, không chống giả mạo khi kẻ tấn công ghi được file.
+  - Đường ghi miễn audit (P1.5b): `upsert_task` và `interrupt_running_tasks` chỉ sửa bảng `task` (trạng thái vận hành/lỗi/metrics, không phải dữ liệu kế toán); migration schema trong `migrate.rs` chạy trước khi có `audit_event` và có backup trước migration; tạo file lock là phối hợp filesystem, không phải dữ liệu project. Mọi ghi `setting`, `column_chunk` và dữ liệu nghiệp vụ khác đi qua `ProjectStore::write` bắt buộc có `AuditEntry`.
 - Orchestrator/logging (P1.4):
   - Progress chỉ log, chưa lưu metrics vào task row; event `task://progress` chưa có (P1.7).
   - Cancel task trong queue không bị xóa khỏi queue; chỉ bị đánh dấu khi tới lượt.

@@ -5,6 +5,34 @@ use serde_json::Value;
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Copy, Debug)]
+pub struct AuditEntry<'a> {
+    kind: &'a str,
+    at: &'a str,
+    actor: &'a str,
+    engine_version: &'a str,
+    payload: &'a Value,
+}
+
+impl<'a> AuditEntry<'a> {
+    #[must_use]
+    pub fn new(
+        kind: &'a str,
+        at: &'a str,
+        actor: &'a str,
+        engine_version: &'a str,
+        payload: &'a Value,
+    ) -> Self {
+        Self {
+            kind,
+            at,
+            actor,
+            engine_version,
+            payload,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct ProjectStore {
     conn: Connection,
@@ -115,9 +143,22 @@ impl ProjectStore {
         migrate::current_version(&self.conn)
     }
 
-    /// Run a write transaction; the whole closure commits or rolls back atomically.
+    /// Run one audited write transaction; the whole closure and its audit event
+    /// commit or roll back atomically.
+    ///
+    /// The audit event is a required argument, not a convention:
+    /// ```compile_fail
+    /// use acc_store::{ProjectStore, StoreError};
+    /// fn unaudited(store: &mut ProjectStore) -> Result<(), StoreError> {
+    ///     store.write(|tx| {
+    ///         tx.put_setting("k", "v")?;
+    ///         Ok(())
+    ///     })
+    /// }
+    /// ```
     pub fn write<T>(
         &mut self,
+        audit: AuditEntry<'_>,
         f: impl FnOnce(&mut Tx<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
         if self.read_only {
@@ -125,8 +166,29 @@ impl ProjectStore {
         }
         let tx = self.conn.transaction()?;
         let mut ctx = Tx { tx };
+        audit::append(
+            &ctx.tx,
+            audit.kind,
+            audit.at,
+            audit.actor,
+            audit.engine_version,
+            audit.payload,
+        )?;
         let result = f(&mut ctx)?;
         ctx.tx.commit()?;
+        Ok(result)
+    }
+
+    fn write_task_state<T>(
+        &mut self,
+        f: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        if self.read_only {
+            return Err(StoreError::ReadOnly);
+        }
+        let tx = self.conn.transaction()?;
+        let result = f(&tx)?;
+        tx.commit()?;
         Ok(result)
     }
 
@@ -187,17 +249,6 @@ impl Tx<'_> {
         Ok(())
     }
 
-    pub fn audit(
-        &mut self,
-        kind: &str,
-        at: &str,
-        actor: &str,
-        engine_version: &str,
-        payload: &Value,
-    ) -> Result<audit::AuditRecord, StoreError> {
-        audit::append(&self.tx, kind, at, actor, engine_version, payload)
-    }
-
     pub fn put_chunk(
         &mut self,
         column: ColumnId,
@@ -244,9 +295,27 @@ pub struct TaskRow {
     pub metrics: Option<String>,
 }
 
+fn upsert_task_sql(tx: &Transaction<'_>, row: &TaskRow) -> Result<(), StoreError> {
+    tx.execute(
+        "INSERT INTO task(id, kind, state, error, metrics) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, state=excluded.state,
+           error=excluded.error, metrics=excluded.metrics",
+        params![
+            row.id.0.to_string(),
+            row.kind,
+            row.state,
+            row.error,
+            row.metrics
+        ],
+    )?;
+    Ok(())
+}
+
 impl ProjectStore {
+    /// Operational task-state write, explicitly exempt from audit: the task row
+    /// records execution progress/errors only, not project or accounting data.
     pub fn upsert_task(&mut self, row: &TaskRow) -> Result<(), StoreError> {
-        self.write(|tx| tx.upsert_task(row))
+        self.write_task_state(|tx| upsert_task_sql(tx, row))
     }
 
     pub fn task(&self, id: TaskId) -> Result<Option<TaskRow>, StoreError> {
@@ -303,33 +372,21 @@ impl ProjectStore {
     }
 
     /// Mark any Running/Cancelling tasks as Failed(Interrupted) after a restart.
+    /// Exempt from audit for the same reason as [`Self::upsert_task`].
     pub fn interrupt_running_tasks(&mut self) -> Result<u64, StoreError> {
-        let affected = self.write(|tx| {
-            let n = tx.tx.execute(
+        self.write_task_state(|tx| {
+            let n = tx.execute(
                 "UPDATE task SET state = 'failed', error = 'Interrupted'
                  WHERE state IN ('running', 'cancelling')",
                 [],
             )?;
             u64::try_from(n).map_err(|_| StoreError::Encoding("negative count".into()))
-        })?;
-        Ok(affected)
+        })
     }
 }
 
 impl Tx<'_> {
     pub fn upsert_task(&mut self, row: &TaskRow) -> Result<(), StoreError> {
-        self.tx.execute(
-            "INSERT INTO task(id, kind, state, error, metrics) VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, state=excluded.state,
-               error=excluded.error, metrics=excluded.metrics",
-            params![
-                row.id.0.to_string(),
-                row.kind,
-                row.state,
-                row.error,
-                row.metrics
-            ],
-        )?;
-        Ok(())
+        upsert_task_sql(&self.tx, row)
     }
 }

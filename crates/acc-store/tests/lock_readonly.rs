@@ -1,6 +1,7 @@
 use acc_model::ColumnId;
-use acc_store::{ProjectStore, StoreError};
+use acc_store::{AuditEntry, ProjectStore, StoreError};
 use rusqlite::Connection;
+use serde_json::json;
 
 fn tempdir() -> tempfile::TempDir {
     match tempfile::tempdir() {
@@ -34,10 +35,20 @@ fn corrupt_chunk_opens_read_only_and_refuses_writes() {
             Ok(s) => s,
             Err(e) => panic!("open: {e}"),
         };
-        if let Err(e) = store.write(|tx| {
-            tx.put_chunk(ColumnId::from_u128(5), 0, b"payload")?;
-            Ok::<(), StoreError>(())
-        }) {
+        let audit_payload = json!({"test": "chunk"});
+        if let Err(e) = store.write(
+            AuditEntry::new(
+                "ImportCommitted",
+                "2026-12-30T00:00:00Z",
+                "user",
+                "0.1.0",
+                &audit_payload,
+            ),
+            |tx| {
+                tx.put_chunk(ColumnId::from_u128(5), 0, b"payload")?;
+                Ok::<(), StoreError>(())
+            },
+        ) {
             panic!("write: {e}");
         }
     }
@@ -64,9 +75,19 @@ fn corrupt_chunk_opens_read_only_and_refuses_writes() {
         store.verify_chunks(),
         Err(StoreError::ChunkCorrupt { .. })
     ));
-    let write = store.write(|tx| {
-        tx.put_setting("x", "y")?;
-        Ok::<(), StoreError>(())
-    });
+    let audit_payload = json!({"test": "readonly"});
+    let write = store.write(
+        AuditEntry::new(
+            "ImportCommitted",
+            "2026-12-30T00:00:00Z",
+            "user",
+            "0.1.0",
+            &audit_payload,
+        ),
+        |tx| {
+            tx.put_setting("x", "y")?;
+            Ok::<(), StoreError>(())
+        },
+    );
     assert!(matches!(write, Err(StoreError::ReadOnly)));
 }

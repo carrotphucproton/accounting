@@ -1,4 +1,4 @@
-use acc_store::{ProjectStore, StoreError};
+use acc_store::{AuditEntry, ProjectStore, StoreError};
 use serde_json::json;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
@@ -19,17 +19,20 @@ fn killed_writer_leaves_no_partial_data() {
             Ok(s) => s,
             Err(e) => panic!("open: {e}"),
         };
-        if let Err(e) = store.write(|tx| {
-            tx.put_setting("baseline", "committed")?;
-            tx.audit(
+        let payload = json!({"baseline": true});
+        if let Err(e) = store.write(
+            AuditEntry::new(
                 "ProjectCreated",
                 "2026-12-30T00:00:00Z",
                 "user",
                 "0.1.0",
-                &json!({"baseline": true}),
-            )?;
-            Ok::<(), StoreError>(())
-        }) {
+                &payload,
+            ),
+            |tx| {
+                tx.put_setting("baseline", "committed")?;
+                Ok::<(), StoreError>(())
+            },
+        ) {
             panic!("baseline write: {e}");
         }
     }
@@ -97,10 +100,20 @@ fn killed_writer_leaves_no_partial_data() {
     assert_eq!(store.verify_audit_chain().ok(), Some(1));
     assert_eq!(store.verify_chunks().ok(), Some(0));
     assert!(store.integrity_check().is_ok());
-    if let Err(e) = store.write(|tx| {
-        tx.put_setting("after-recovery", "ok")?;
-        Ok::<(), StoreError>(())
-    }) {
+    let payload = json!({"afterRecovery": true});
+    if let Err(e) = store.write(
+        AuditEntry::new(
+            "ImportCommitted",
+            "2026-12-30T00:00:00Z",
+            "user",
+            "0.1.0",
+            &payload,
+        ),
+        |tx| {
+            tx.put_setting("after-recovery", "ok")?;
+            Ok::<(), StoreError>(())
+        },
+    ) {
         panic!("write after recovery: {e}");
     }
     assert_eq!(

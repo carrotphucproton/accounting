@@ -1,6 +1,7 @@
 use acc_app::{CancelOutcome, JobError, JobSpec, OrchestratorConfig, TaskOrchestrator};
 use acc_model::{TaskId, TaskKind};
-use acc_store::{ProjectStore, StoreError};
+use acc_store::{AuditEntry, ProjectStore, StoreError};
+use serde_json::json;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -83,10 +84,20 @@ fn cancel_after_commit_begins_is_too_late() {
         ctx.commit(|store| {
             let _ = inside_tx.send(());
             let _ = release_rx.recv();
-            store.write(|tx| {
-                tx.put_setting("committed", "yes")?;
-                Ok::<(), StoreError>(())
-            })
+            let payload = json!({"test": "commit"});
+            store.write(
+                AuditEntry::new(
+                    "ImportCommitted",
+                    "2026-12-30T00:00:00Z",
+                    "user",
+                    "0.1.0",
+                    &payload,
+                ),
+                |tx| {
+                    tx.put_setting("committed", "yes")?;
+                    Ok::<(), StoreError>(())
+                },
+            )
         })?;
         Ok(())
     });
@@ -122,10 +133,20 @@ fn panic_becomes_failed_int_9001_and_next_job_runs() {
     let (done_tx, done_rx) = mpsc::channel();
     let next_job = JobSpec::new(TaskKind::Export, move |ctx| {
         ctx.commit(|store| {
-            store.write(|tx| {
-                tx.put_setting("next_job", "ran")?;
-                Ok::<(), StoreError>(())
-            })
+            let payload = json!({"test": "next"});
+            store.write(
+                AuditEntry::new(
+                    "ImportCommitted",
+                    "2026-12-30T00:00:00Z",
+                    "user",
+                    "0.1.0",
+                    &payload,
+                ),
+                |tx| {
+                    tx.put_setting("next_job", "ran")?;
+                    Ok::<(), StoreError>(())
+                },
+            )
         })?;
         let _ = done_tx.send(());
         Ok(())

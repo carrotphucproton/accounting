@@ -1,6 +1,7 @@
 use acc_model::ColumnId;
-use acc_store::{ProjectStore, StoreError};
+use acc_store::{AuditEntry, ProjectStore, StoreError};
 use rusqlite::Connection;
+use serde_json::json;
 
 fn tempdir() -> tempfile::TempDir {
     match tempfile::tempdir() {
@@ -19,11 +20,21 @@ fn chunk_round_trip_and_corruption_detection() {
     };
     let column = ColumnId::from_u128(11);
     let payload: Vec<u8> = (0..=255u8).cycle().take(100_000).collect();
-    if let Err(e) = store.write(|tx| {
-        tx.put_chunk(column, 0, &payload)?;
-        tx.put_chunk(column, 1, b"correct-chunk")?;
-        Ok::<(), StoreError>(())
-    }) {
+    let audit_payload = json!({"column": column.0.to_string()});
+    if let Err(e) = store.write(
+        AuditEntry::new(
+            "ImportCommitted",
+            "2026-12-30T00:00:00Z",
+            "user",
+            "0.1.0",
+            &audit_payload,
+        ),
+        |tx| {
+            tx.put_chunk(column, 0, &payload)?;
+            tx.put_chunk(column, 1, b"correct-chunk")?;
+            Ok::<(), StoreError>(())
+        },
+    ) {
         panic!("write chunks: {e}");
     }
     let read = match store.read_chunk(column, 0) {

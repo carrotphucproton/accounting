@@ -1,4 +1,4 @@
-use acc_store::{ProjectStore, StoreError};
+use acc_store::{AuditEntry, ProjectStore, StoreError};
 use rusqlite::Connection;
 use serde_json::json;
 
@@ -11,17 +11,20 @@ fn tempdir() -> tempfile::TempDir {
 
 fn append_three(store: &mut ProjectStore) {
     for i in 1..=3u32 {
-        let result = store.write(|tx| {
-            tx.put_setting(&format!("k{i}"), "v")?;
-            tx.audit(
+        let payload = json!({"n": i});
+        let result = store.write(
+            AuditEntry::new(
                 "ImportCommitted",
                 "2026-12-30T00:00:00Z",
                 "user",
                 "0.1.0",
-                &json!({"n": i}),
-            )?;
-            Ok::<(), StoreError>(())
-        });
+                &payload,
+            ),
+            |tx| {
+                tx.put_setting(&format!("k{i}"), "v")?;
+                Ok::<(), StoreError>(())
+            },
+        );
         if let Err(e) = result {
             panic!("write: {e}");
         }
@@ -123,17 +126,20 @@ fn failed_transaction_rolls_back_data_and_audit_together() {
         Ok(s) => s,
         Err(e) => panic!("open: {e}"),
     };
-    let result = store.write(|tx| {
-        tx.put_setting("partial", "yes")?;
-        tx.audit(
+    let payload = json!({"partial": true});
+    let result = store.write(
+        AuditEntry::new(
             "ImportCommitted",
             "2026-12-30T00:00:00Z",
             "user",
             "0.1.0",
-            &json!({"partial": true}),
-        )?;
-        Err::<(), StoreError>(StoreError::Encoding("forced failure".into()))
-    });
+            &payload,
+        ),
+        |tx| {
+            tx.put_setting("partial", "yes")?;
+            Err::<(), StoreError>(StoreError::Encoding("forced failure".into()))
+        },
+    );
     assert!(result.is_err());
     assert!(store.setting("partial").ok().flatten().is_none());
     assert_eq!(store.verify_audit_chain().ok(), Some(0));

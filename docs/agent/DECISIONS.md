@@ -29,3 +29,7 @@ Chỉ ghi các quyết định tự chủ không ảnh hưởng kết quả nghi
 | 2026-12-30 | P1.5 fix | Hash SHA-256 streaming bằng `Sha256Hasher` | Không nạp cả file lớn vào bộ nhớ |
 | 2026-12-30 | P1.5 fix | Ghi nhận `f64` không giữ số nguyên 17 chữ số; fixture `x03_precision.xlsx` | Chuyển quyết định xử lý precision cho P1.6/P2.1, không che giấu |
 | 2026-12-30 | P1.5 | Kiểm tra độc lập kết luận P1.5 ĐẠT tại `ed6ba1a`; sửa câu chữ lỗi ZIP ≥65535 entry | Tránh gây hiểu nhầm là ZIP64 bị cấm hoàn toàn; mã `ING-2004` đúng |
+| 2026-12-30 | P1.5b | `ProjectStore::write` bắt buộc tham số `AuditEntry`; audit được append trong cùng transaction, closure chỉ nhận `Tx` sau khi đã có event | Ép audit ở mức kiểu, không thể ghi thiếu audit nếu không sửa chữ ký |
+| 2026-12-30 | P1.5b | `upsert_task`/`interrupt_running_tasks` là miễn audit tường minh cho bảng `task` | Trạng thái vận hành không phải dữ liệu kế toán; tránh nhiễu audit, vẫn chỉ sửa đúng bảng `task` |
+| 2026-12-30 | P1.5b | Migration và file lock miễn audit | Migration chạy trước khi bảng audit tồn tại và đã có backup; lock là phối hợp filesystem |
+| 2026-12-30 | P1.5b | Cập nhật các call site test/`kill_writer` sang `AuditEntry` | Thay đổi hợp đồng write API được yêu cầu bởi P1.5b; test chỉ bổ sung audit, không nới điều kiện assert |
