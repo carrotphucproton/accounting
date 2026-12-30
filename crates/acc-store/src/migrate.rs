@@ -2,7 +2,7 @@ use crate::StoreError;
 use rusqlite::{Connection, params};
 use std::path::Path;
 
-pub const LATEST_SCHEMA_VERSION: u32 = 1;
+pub const LATEST_SCHEMA_VERSION: u32 = 2;
 
 pub fn current_version(conn: &Connection) -> Result<u32, StoreError> {
     let version: i32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
@@ -37,8 +37,11 @@ pub fn open_and_migrate(path: &Path) -> Result<Connection, StoreError> {
     let tx = conn.transaction()?;
     if version < 1 {
         tx.execute_batch(V1)?;
-        tx.pragma_update(None, "user_version", 1)?;
     }
+    if version < 2 {
+        tx.execute_batch(V2)?;
+    }
+    tx.pragma_update(None, "user_version", LATEST_SCHEMA_VERSION)?;
     tx.commit()?;
     conn.execute_batch("PRAGMA foreign_keys=ON;")?;
     Ok(conn)
@@ -151,4 +154,14 @@ CREATE TABLE task(
 CREATE TABLE setting(
   key TEXT PRIMARY KEY, value TEXT
 );
+"#;
+
+const V2: &str = r#"
+CREATE TABLE audit_head(
+  singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+  seq INTEGER NOT NULL,
+  hash BLOB NOT NULL
+);
+INSERT INTO audit_head(singleton, seq, hash)
+  SELECT 1, seq, hash FROM audit_event ORDER BY seq DESC LIMIT 1;
 "#;

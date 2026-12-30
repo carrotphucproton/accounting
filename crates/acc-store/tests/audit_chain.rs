@@ -138,3 +138,38 @@ fn failed_transaction_rolls_back_data_and_audit_together() {
     assert!(store.setting("partial").ok().flatten().is_none());
     assert_eq!(store.verify_audit_chain().ok(), Some(0));
 }
+#[test]
+fn deleted_last_audit_event_is_detected_by_head() {
+    let dir = tempdir();
+    let db = dir.path().join("project.db");
+    let mut store = match ProjectStore::open(&db) {
+        Ok(s) => s,
+        Err(e) => panic!("open: {e}"),
+    };
+    append_three(&mut store);
+    drop(store);
+
+    let raw = match Connection::open(&db) {
+        Ok(c) => c,
+        Err(e) => panic!("raw open: {e}"),
+    };
+    if let Err(e) = raw.execute_batch(
+        "DROP TRIGGER audit_event_no_delete;
+         DELETE FROM audit_event WHERE seq = 3;",
+    ) {
+        panic!("tamper setup: {e}");
+    }
+    drop(raw);
+
+    let store = match ProjectStore::open(&db) {
+        Ok(s) => s,
+        Err(e) => panic!("reopen: {e}"),
+    };
+    assert!(store.is_read_only());
+    match store.verify_audit_chain() {
+        Err(StoreError::TamperDetected(msg)) => {
+            assert!(msg.contains("head"), "unexpected reason: {msg}")
+        }
+        other => panic!("expected TamperDetected, got {other:?}"),
+    }
+}

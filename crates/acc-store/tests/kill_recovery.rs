@@ -53,6 +53,32 @@ fn killed_writer_leaves_no_partial_data() {
         line.contains("READY"),
         "child did not reach mid-write point: {line:?}"
     );
+    // Child is still alive inside an uncommitted transaction: another
+    // connection must not see its rows.
+    {
+        let other = match rusqlite::Connection::open(&db) {
+            Ok(c) => c,
+            Err(e) => panic!("observer open: {e}"),
+        };
+        let settings: i64 =
+            match other.query_row("SELECT COUNT(*) FROM setting", [], |row| row.get(0)) {
+                Ok(v) => v,
+                Err(e) => panic!("observer count: {e}"),
+            };
+        let audits: i64 =
+            match other.query_row("SELECT COUNT(*) FROM audit_event", [], |row| row.get(0)) {
+                Ok(v) => v,
+                Err(e) => panic!("observer audit count: {e}"),
+            };
+        let chunks: i64 =
+            match other.query_row("SELECT COUNT(*) FROM column_chunk", [], |row| row.get(0)) {
+                Ok(v) => v,
+                Err(e) => panic!("observer chunk count: {e}"),
+            };
+        assert_eq!(settings, 1, "uncommitted settings leaked before kill");
+        assert_eq!(audits, 1, "uncommitted audit leaked before kill");
+        assert_eq!(chunks, 0, "uncommitted chunks leaked before kill");
+    }
     if let Err(e) = child.kill() {
         panic!("kill child: {e}");
     }

@@ -41,6 +41,7 @@ CREATE TABLE run_group_member(group_id TEXT REFERENCES run_group, run_id TEXT RE
 CREATE TABLE run_diagnostic(run_id TEXT, kind TEXT, body TEXT);          -- skipped blocks etc.
 CREATE TABLE rejection(a_ref TEXT, b_ref TEXT, a_match_hash BLOB, b_match_hash BLOB, decision_seq INTEGER);
 CREATE TABLE audit_event(seq INTEGER PRIMARY KEY, at TEXT, type TEXT, body TEXT, prev_hash BLOB, hash BLOB);
+CREATE TABLE audit_head(singleton INTEGER PRIMARY KEY CHECK(singleton=1), seq INTEGER NOT NULL, hash BLOB NOT NULL);
 CREATE TABLE task(id TEXT PRIMARY KEY, kind TEXT, state TEXT, error TEXT, metrics TEXT);
 CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT);
 ```

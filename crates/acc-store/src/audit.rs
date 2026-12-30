@@ -72,6 +72,11 @@ pub fn append(
         "INSERT INTO audit_event(seq, at, type, body, prev_hash, hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![seq_i64, at, kind, body, prev.as_slice(), hash.0.as_slice()],
     )?;
+    tx.execute(
+        "INSERT INTO audit_head(singleton, seq, hash) VALUES (1, ?1, ?2)
+         ON CONFLICT(singleton) DO UPDATE SET seq=excluded.seq, hash=excluded.hash",
+        params![seq_i64, hash.0.as_slice()],
+    )?;
     Ok(AuditRecord { seq, hash })
 }
 
@@ -115,6 +120,31 @@ pub fn verify(conn: &Connection) -> Result<u64, StoreError> {
         running = stored;
         expected += 1;
         count += 1;
+    }
+    let head: Option<(i64, Vec<u8>)> = conn
+        .query_row(
+            "SELECT seq, hash FROM audit_head WHERE singleton = 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    if count == 0 {
+        if head.is_some() {
+            return Err(StoreError::TamperDetected(
+                "audit head exists with no events".into(),
+            ));
+        }
+        return Ok(0);
+    }
+    let Some((head_seq, head_hash)) = head else {
+        return Err(StoreError::TamperDetected("audit head missing".into()));
+    };
+    let expected_seq = i64::try_from(count)
+        .map_err(|_| StoreError::TamperDetected("audit count overflow".into()))?;
+    if head_seq != expected_seq || head_hash.as_slice() != running.as_slice() {
+        return Err(StoreError::TamperDetected(format!(
+            "audit head mismatch: head seq {head_seq}, events {count}"
+        )));
     }
     Ok(count)
 }

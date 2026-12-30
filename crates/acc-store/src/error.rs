@@ -6,6 +6,8 @@ pub enum StoreError {
     Sqlite(rusqlite::Error),
     Io(std::io::Error),
     NewerSchema { found: u32, supported: u32 },
+    Locked,
+    ReadOnly,
     TamperDetected(String),
     ChunkCorrupt { column: String, chunk_no: u32 },
     Encoding(String),
@@ -23,6 +25,8 @@ impl fmt::Display for StoreError {
                     "database schema {found} is newer than supported {supported}"
                 )
             }
+            Self::Locked => write!(f, "project is already open by another process"),
+            Self::ReadOnly => write!(f, "project is open read-only after a verification failure"),
             Self::TamperDetected(msg) => write!(f, "audit chain tampered: {msg}"),
             Self::ChunkCorrupt { column, chunk_no } => {
                 write!(f, "chunk corrupt for column {column} chunk {chunk_no}")
