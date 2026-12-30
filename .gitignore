@@ -4,3 +4,8 @@ spikes/fixtures/large_1m.xlsx
 target/
 node_modules/
 samples/large_200k.xlsx
+
+/fuzz/target
+/fuzz/artifacts
+/fuzz/coverage
+/fuzz/corpus

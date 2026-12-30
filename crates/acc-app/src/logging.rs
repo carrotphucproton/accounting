@@ -10,7 +10,20 @@ pub struct LogGuard {
     _worker: WorkerGuard,
 }
 
+/// Replace the default panic hook so panic payloads (which may contain cell
+/// values, headers or paths) are never written to stderr.
+pub fn install_redacted_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let location = info
+            .location()
+            .map(|l| format!("{}:{}", l.file(), l.line()))
+            .unwrap_or_else(|| "unknown location".into());
+        eprintln!("panic at {location} (message redacted)");
+    }));
+}
+
 pub fn init_logging(log_dir: &Path) -> std::io::Result<LogGuard> {
+    install_redacted_panic_hook();
     std::fs::create_dir_all(log_dir)?;
     let appender = tracing_appender::rolling::daily(log_dir, "app.log");
     let (non_blocking, guard) = tracing_appender::non_blocking(appender);

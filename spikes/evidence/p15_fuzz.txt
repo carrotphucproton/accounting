@@ -1,0 +1,4 @@
+cargo +nightly fuzz run guard -- -max_total_time=600  (exit 0)
+Done 559733 runs in 601 second(s)
+cargo +nightly fuzz run reader -- -max_total_time=600  (exit 0)
+Done 1147900 runs in 601 second(s)

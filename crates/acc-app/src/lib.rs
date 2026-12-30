@@ -6,7 +6,7 @@
 mod logging;
 mod orchestrator;
 
-pub use logging::{LogGuard, init_logging};
+pub use logging::{LogGuard, init_logging, install_redacted_panic_hook};
 pub use orchestrator::{
     CancelOutcome, CommitGuard, JobContext, JobError, JobSpec, OrchestratorConfig, TaskOrchestrator,
 };
