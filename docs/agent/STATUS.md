@@ -16,7 +16,7 @@ Cập nhật: 2026-12-30.
 | P1.5b | Write API ép audit event ở mức kiểu bằng `AuditEntry`, compile-fail doctest, rà mọi đường ghi | xem commit P1.5b |
 | P1.6 fix | Giữ thứ tự cột theo TableSpec khi lưu/đọc, ghi invalid reason vào metadata, siết nhận diện dòng tổng | xem commit P1.6 fix |
 | P1.7 fix | Input IPC strict, CSP strict, import rollback/ticket giữ, preview cache theo (row,col), validate DatasetId, UI hiện lỗi/cảnh báo sheet | xem commit P1.7 fix |
-| P2.1 | Normalization: text/code, số 15 chữ số, ngày, locale, NFC, trace; test T01, T03-T07, T12 | xem commit P2.1 |
+| P2.1 fix | NFC ghép bù mọi thứ tự dấu, code ưu tiên trước date/separator, Number→Code, pattern d/M/yy, precision sau làm tròn | xem commit P2.1 fix |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
@@ -70,7 +70,9 @@ Cập nhật: 2026-12-30.
   - `normalize()` xử lý Empty/Text/Number/DateSerial/IsoDateTime/Bool/Error/Unknown; trả `Normalized` + `Trace` với step id ổn định.
   - Số `f64` được làm tròn 15 chữ số có nghĩa (half-even qua `from_scientific`); giá trị tuyệt đối ≥ 1e15 trả `Invalid(PrecisionLost)` (Q-PRECISION handoff).
   - Text có pattern ngày mới parse; không có pattern mà giống ngày trả `Invalid(AmbiguousDate)`; số có dấu phân cách khi chưa khai báo trả `Invalid(AmbiguousSeparator)`.
-  - NFC tự sinh bảng cho Latin/Vietnamese (không thêm crate `unicode-normalization`); Unicode ngoài bảng Latin/Vietnamese chưa compose.
+  - NFC tự sinh bảng cho Latin/Vietnamese (không thêm crate `unicode-normalization`); ghép bù thử mọi hoán vị dấu (tối đa 4 dấu) nên `e + 0302 + 0323` = `ệ`, `a + 0301 + 0306` = `ắ`, `a + 0302 + 0309 + n` = `ẩn`; Unicode ngoài bảng Latin/Vietnamese chưa compose.
+  - Profile `code`/`strip_leading_zeros` đi nhánh Code trước mọi suy đoán ngày/số; `RawValue::Number` trong cột Code trả `Normalized::Code`.
+  - `date_pattern` hỗ trợ `d`, `M`, `yy`; sau làm tròn 15 chữ số vẫn kiểm |value| ≥ 1e15 → `PrecisionLost`.
   - Chưa xử lý formula cached-value flag (normalize chỉ nhận RawValue; P2.2 rule Q-FORMULA-NOCACHE sẽ dùng metadata).
   - `NormSpec.profile` hiện dùng chuỗi quy ước (`strict`, `code`, `integer`, `date1904`); chưa có registry profile versioned.
 - Ingest (P1.5 fix):

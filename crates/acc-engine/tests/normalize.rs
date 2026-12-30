@@ -153,3 +153,70 @@ fn normalization_is_deterministic_and_idempotent_on_raw() {
     assert_eq!(first, second);
     assert_eq!(trace1.steps, trace2.steps);
 }
+
+#[test]
+fn nfc_mark_order_and_decomposed_vietnamese() {
+    let (a, _) = normalize(&RawValue::Text("e\u{0302}\u{0323}".into()), &spec());
+    let (b, _) = normalize(&RawValue::Text("ệ".into()), &spec());
+    assert_eq!(a, b);
+    let (a, _) = normalize(&RawValue::Text("a\u{0301}\u{0306}".into()), &spec());
+    let (b, _) = normalize(&RawValue::Text("ắ".into()), &spec());
+    assert_eq!(a, b);
+    let (a, _) = normalize(&RawValue::Text("a\u{0302}\u{0309}n".into()), &spec());
+    let (b, _) = normalize(&RawValue::Text("ẩn".into()), &spec());
+    assert_eq!(a, b);
+}
+
+#[test]
+fn code_profile_skips_date_and_separator_detection() {
+    let code = NormSpec {
+        profile: acc_model::ProfileId("code".into()),
+        ..spec()
+    };
+    for raw in ["2026/03-01", "1.234", "12-34-56"] {
+        let (value, _) = normalize(&RawValue::Text(raw.into()), &code);
+        assert_eq!(value, Normalized::Code(raw.into()));
+    }
+    let strip = NormSpec {
+        strip_leading_zeros: true,
+        ..spec()
+    };
+    let (value, _) = normalize(&RawValue::Text("1.234".into()), &strip);
+    assert_eq!(value, Normalized::Code("1.234".into()));
+}
+
+#[test]
+fn number_in_code_column_is_code() {
+    let code = NormSpec {
+        profile: acc_model::ProfileId("code".into()),
+        ..spec()
+    };
+    let (value, _) = normalize(&RawValue::Number(7.0), &code);
+    assert_eq!(value, Normalized::Code("7".into()));
+}
+
+#[test]
+fn short_chrono_patterns_and_year_y() {
+    let dm = NormSpec {
+        date_pattern: Some("d/M/yyyy".into()),
+        ..spec()
+    };
+    assert_eq!(
+        normalize(&RawValue::Text("3/4/2026".into()), &dm).0,
+        Normalized::Date(chrono::NaiveDate::from_ymd_opt(2026, 4, 3).unwrap_or_default())
+    );
+    let dmy = NormSpec {
+        date_pattern: Some("dd/MM/yy".into()),
+        ..spec()
+    };
+    assert_eq!(
+        normalize(&RawValue::Text("03/04/26".into()), &dmy).0,
+        Normalized::Date(chrono::NaiveDate::from_ymd_opt(2026, 4, 3).unwrap_or_default())
+    );
+}
+
+#[test]
+fn rounded_value_reaching_1e15_is_precision_lost() {
+    let (value, _) = normalize(&RawValue::Number(999_999_999_999_999.9), &spec());
+    assert_eq!(value, Normalized::Invalid(InvalidReason::PrecisionLost));
+}

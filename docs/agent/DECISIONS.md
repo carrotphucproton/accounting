@@ -58,3 +58,5 @@ Chỉ ghi các quyết định tự chủ không ảnh hưởng kết quả nghi
 | 2026-12-30 | P2.1 | Dùng bảng NFC tự sinh cho dải Latin/Vietnamese thay vì thêm crate `unicode-normalization` | Không thêm dependency chưa duyệt; T12 pass; ghi gap cho ký tự ngoài dải |
 | 2026-12-30 | P2.1 | Số f64 làm tròn 15 chữ số có nghĩa bằng `format!("{:.14e}")` + `Decimal::from_scientific` | Khớp quy tắc Excel 15 chữ số, 0.1+0.2 equal 0.3 |
 | 2026-12-30 | P2.1 | Giá trị |n| ≥ 1e15 hoặc vòng lặp precision trả `Invalid(PrecisionLost)` | Không tin dữ liệu vượt 15 chữ số (T04) |
+| 2026-12-30 | P2.1 fix | NFC sắp/ghép bù mọi hoán vị dấu combining (tối đa 4) trước khi tra bảng precomposed | Đáp ứng thứ tự dấu khác nhau và chuỗi tiếng Việt viết rời |
+| 2026-12-30 | P2.1 fix | Profile code/strip zeros xử lý trước detect date/separator; Number→Code; `d/M/yy`; check 1e15 sau làm tròn | Tránh lỗi phân loại và precision sau rounding |

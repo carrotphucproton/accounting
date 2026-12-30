@@ -1,4 +1,4 @@
-use crate::nfc_table::{NFC_PAIRS, NFD_MAP};
+use crate::nfc_table::{CCC_MAP, NFC_PAIRS, NFD_MAP};
 use acc_model::{InvalidReason, NormSpec, Normalized, RawValue, StepId, Trace};
 use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
@@ -6,6 +6,52 @@ use std::str::FromStr;
 
 fn step(steps: &mut Vec<StepId>, id: &str) {
     steps.push(StepId(id.into()));
+}
+
+fn combining_class(ch: char) -> u8 {
+    CCC_MAP
+        .iter()
+        .find_map(|(c, class)| (*c == ch).then_some(*class))
+        .unwrap_or(0)
+}
+
+fn permutations(chars: &[char]) -> Vec<Vec<char>> {
+    if chars.is_empty() {
+        return vec![Vec::new()];
+    }
+    let mut out = Vec::new();
+    for (idx, ch) in chars.iter().enumerate() {
+        let mut rest = chars.to_vec();
+        rest.remove(idx);
+        for mut perm in permutations(&rest) {
+            let mut item = vec![*ch];
+            item.append(&mut perm);
+            out.push(item);
+        }
+    }
+    out
+}
+
+fn composition_for(base: char, marks: &[char]) -> Option<(char, usize)> {
+    if marks.is_empty() {
+        return None;
+    }
+    let perms = permutations(marks);
+    let mut best: Option<(char, usize)> = None;
+    for perm in perms {
+        let mut seq = vec![base];
+        seq.extend(perm.iter().copied());
+        for (composed, decomposition) in NFC_PAIRS {
+            let decomp: Vec<char> = decomposition.chars().collect();
+            if decomp == seq {
+                let n = seq.len() - 1;
+                if best.is_none_or(|(_, best_n)| n > best_n) {
+                    best = Some((*composed, n));
+                }
+            }
+        }
+    }
+    best
 }
 
 fn nfc(input: &str) -> String {
@@ -21,27 +67,24 @@ fn nfc(input: &str) -> String {
     let mut out = String::with_capacity(decomposed.len());
     let mut i = 0usize;
     while i < chars.len() {
-        let mut chosen: Option<(char, usize)> = None;
-        for (composed, decomposition) in NFC_PAIRS {
-            let seq: Vec<char> = decomposition.chars().collect();
-            let n = seq.len();
-            if n > 0
-                && i + n <= chars.len()
-                && chars
-                    .get(i..i + n)
-                    .is_some_and(|window| window == seq.as_slice())
-            {
-                chosen = Some((*composed, n));
+        let base = *chars.get(i).unwrap_or(&' ');
+        let mut marks = Vec::new();
+        let mut j = i + 1;
+        while j < chars.len() && marks.len() < 4 {
+            let Some(next) = chars.get(j) else {
+                break;
+            };
+            if combining_class(*next) == 0 {
                 break;
             }
+            marks.push(*next);
+            j += 1;
         }
-        if let Some((c, n)) = chosen {
-            out.push(c);
-            i += n;
+        if let Some((composed, consumed)) = composition_for(base, &marks) {
+            out.push(composed);
+            i += 1 + consumed;
         } else {
-            if let Some(c) = chars.get(i) {
-                out.push(*c);
-            }
+            out.push(base);
             i += 1;
         }
     }
@@ -67,14 +110,17 @@ fn chrono_pattern(pattern: &str) -> String {
     let mut out = String::new();
     let mut rest = pattern;
     while !rest.is_empty() {
-        if let Some(prefix) = ["yyyy", "dd", "MM", "HH", "mm", "ss"]
+        if let Some(prefix) = ["yyyy", "yy", "dd", "MM", "HH", "mm", "ss", "d", "M"]
             .iter()
             .find(|token| rest.starts_with(**token))
         {
             let mapped = match *prefix {
                 "yyyy" => "%Y",
+                "yy" => "%y",
                 "dd" => "%d",
                 "MM" => "%m",
+                "d" => "%-d",
+                "M" => "%-m",
                 "HH" => "%H",
                 "mm" => "%M",
                 "ss" => "%S",
@@ -180,7 +226,11 @@ fn number_to_decimal(value: f64) -> Result<Decimal, InvalidReason> {
         return Err(InvalidReason::PrecisionLost);
     }
     let scientific = format!("{value:.14e}");
-    Decimal::from_scientific(&scientific).map_err(|_| InvalidReason::PrecisionLost)
+    let amount = Decimal::from_scientific(&scientific).map_err(|_| InvalidReason::PrecisionLost)?;
+    if amount.abs() >= Decimal::from(1_000_000_000_000_000u64) {
+        return Err(InvalidReason::PrecisionLost);
+    }
+    Ok(amount)
 }
 
 /// Normalize one raw value according to a declared norm spec.
@@ -205,7 +255,13 @@ pub fn normalize(v: &RawValue, spec: &NormSpec) -> (Normalized, Trace) {
                 let normalized_text = nfc(trimmed);
                 step(&mut steps, "trim");
                 step(&mut steps, "nfc");
-                if let Some(pattern) = spec.date_pattern.as_deref() {
+                if is_code {
+                    step(&mut steps, "code");
+                    if spec.strip_leading_zeros {
+                        step(&mut steps, "strip-leading-zeros");
+                    }
+                    code_value(&normalized_text, spec.strip_leading_zeros)
+                } else if let Some(pattern) = spec.date_pattern.as_deref() {
                     let chrono_pattern = chrono_pattern(pattern);
                     match NaiveDate::parse_from_str(&normalized_text, &chrono_pattern) {
                         Ok(date) => {
@@ -245,45 +301,47 @@ pub fn normalize(v: &RawValue, spec: &NormSpec) -> (Normalized, Trace) {
                 } else if looks_numeric_with_separators(&normalized_text) {
                     step(&mut steps, "decimal-ambiguous");
                     Normalized::Invalid(InvalidReason::AmbiguousSeparator)
-                } else if is_code {
-                    step(&mut steps, "code");
-                    if spec.strip_leading_zeros {
-                        step(&mut steps, "strip-leading-zeros");
-                    }
-                    code_value(&normalized_text, spec.strip_leading_zeros)
                 } else {
                     Normalized::Text(normalized_text.into_boxed_str())
                 }
             }
         }
-        RawValue::Number(n) => match number_to_decimal(*n) {
-            Ok(amount) => {
-                step(&mut steps, "decimal-15sig");
-                if spec.profile.0.as_ref() == "integer" {
-                    let text = format!("{n}");
-                    match text.parse::<i64>() {
-                        Ok(integer) => {
-                            step(&mut steps, "integer");
-                            Normalized::Integer(integer)
+        RawValue::Number(n) => {
+            if is_code {
+                step(&mut steps, "code");
+                if spec.strip_leading_zeros {
+                    step(&mut steps, "strip-leading-zeros");
+                }
+                code_value(&n.to_string(), spec.strip_leading_zeros)
+            } else {
+                match number_to_decimal(*n) {
+                    Ok(amount) => {
+                        step(&mut steps, "decimal-15sig");
+                        if spec.profile.0.as_ref() == "integer" {
+                            let text = format!("{n}");
+                            match text.parse::<i64>() {
+                                Ok(integer) => {
+                                    step(&mut steps, "integer");
+                                    Normalized::Integer(integer)
+                                }
+                                Err(_) => Normalized::Invalid(InvalidReason::NotParseable),
+                            }
+                        } else if let Some(currency) = &spec.currency {
+                            Normalized::Money {
+                                amount,
+                                currency: Some(currency.clone()),
+                            }
+                        } else {
+                            Normalized::Decimal(amount)
                         }
-                        Err(_) => Normalized::Invalid(InvalidReason::NotParseable),
                     }
-                } else if let Some(currency) = &spec.currency {
-                    {
-                        Normalized::Money {
-                            amount,
-                            currency: Some(currency.clone()),
-                        }
+                    Err(reason) => {
+                        step(&mut steps, "number-invalid");
+                        Normalized::Invalid(reason)
                     }
-                } else {
-                    Normalized::Decimal(amount)
                 }
             }
-            Err(reason) => {
-                step(&mut steps, "number-invalid");
-                Normalized::Invalid(reason)
-            }
-        },
+        }
         RawValue::Bool(b) => {
             step(&mut steps, "bool");
             Normalized::Bool(*b)
