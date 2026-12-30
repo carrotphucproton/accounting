@@ -9,7 +9,8 @@ Do tasks in order. Phase details: ../architecture/16-implementation-roadmap.md.
 | P1.3 | store, migrations, audit chain, lock file, verification on open with read-only fallback, audit head | P1.2 | kill and tamper tests |
 | P1.4 | task orchestrator, logging | P1.3 | cancel and panic tests |
 | P1.5 | file guard and readers | P1.2 | T13, T14, fuzz targets |
-| P1.6 | header proposal, dataset build, dataset persistence (save_dataset, load_view, paged dataset_page), full AuditEvent enum | P1.5 | row accounting; T02, T05, T17; reopen loads same dataset |
+| P1.5b | typed write API: every data change must carry an audit event at the type level, not by convention | P1.4 | compile-fail test without audit; store tests |
+| P1.6 | header proposal, dataset build, dataset persistence (save_dataset, load_view, paged dataset_page), full AuditEvent enum | P1.5, P1.5b | row accounting; T02, T05, T17; reopen loads same dataset |
 | P1.7 | thin IPC + import preview UI | P1.4, P1.6 | E2E import and reopen |
 | P2.1 | normalization | P1.6 | T01, T03-T07, T12 |
 | P2.2 | profiling, rule engine, built-in rules | P2.1 | rule fixtures |

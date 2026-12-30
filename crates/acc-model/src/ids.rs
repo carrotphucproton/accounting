@@ -27,6 +27,13 @@ uuid_id!(DatasetId);
 uuid_id!(ColumnId);
 uuid_id!(RunId);
 uuid_id!(TaskId);
+
+impl TaskId {
+    #[must_use]
+    pub fn new_random() -> Self {
+        Self(Uuid::new_v4())
+    }
+}
 uuid_id!(GroupId);
 uuid_id!(RuleSetId);
 uuid_id!(QualityRunId);

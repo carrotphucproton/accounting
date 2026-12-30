@@ -1,5 +1,5 @@
 use crate::{StoreError, audit, chunks, migrate};
-use acc_model::{ColumnId, Sha256};
+use acc_model::{ColumnId, Sha256, TaskId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::Value;
 use std::fs::{File, OpenOptions};
@@ -232,5 +232,104 @@ impl Tx<'_> {
                 Ok(Some(Sha256(arr)))
             }
         }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskRow {
+    pub id: TaskId,
+    pub kind: String,
+    pub state: String,
+    pub error: Option<String>,
+    pub metrics: Option<String>,
+}
+
+impl ProjectStore {
+    pub fn upsert_task(&mut self, row: &TaskRow) -> Result<(), StoreError> {
+        self.write(|tx| tx.upsert_task(row))
+    }
+
+    pub fn task(&self, id: TaskId) -> Result<Option<TaskRow>, StoreError> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT id, kind, state, error, metrics FROM task WHERE id = ?1",
+                params![id.0.to_string()],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, Option<String>>(3)?,
+                        r.get::<_, Option<String>>(4)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((_, kind, state, error, metrics)) = row else {
+            return Ok(None);
+        };
+        Ok(Some(TaskRow {
+            id,
+            kind,
+            state,
+            error,
+            metrics,
+        }))
+    }
+
+    pub fn list_tasks(&self) -> Result<Vec<TaskRow>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, kind, state, error, metrics FROM task ORDER BY rowid")?;
+        let mut rows = stmt.query([])?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            let id_text: String = row.get(0)?;
+            let id = TaskId(
+                id_text
+                    .parse()
+                    .map_err(|_| StoreError::Encoding("bad task id".into()))?,
+            );
+            out.push(TaskRow {
+                id,
+                kind: row.get(1)?,
+                state: row.get(2)?,
+                error: row.get(3)?,
+                metrics: row.get(4)?,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Mark any Running/Cancelling tasks as Failed(Interrupted) after a restart.
+    pub fn interrupt_running_tasks(&mut self) -> Result<u64, StoreError> {
+        let affected = self.write(|tx| {
+            let n = tx.tx.execute(
+                "UPDATE task SET state = 'failed', error = 'Interrupted'
+                 WHERE state IN ('running', 'cancelling')",
+                [],
+            )?;
+            u64::try_from(n).map_err(|_| StoreError::Encoding("negative count".into()))
+        })?;
+        Ok(affected)
+    }
+}
+
+impl Tx<'_> {
+    pub fn upsert_task(&mut self, row: &TaskRow) -> Result<(), StoreError> {
+        self.tx.execute(
+            "INSERT INTO task(id, kind, state, error, metrics) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, state=excluded.state,
+               error=excluded.error, metrics=excluded.metrics",
+            params![
+                row.id.0.to_string(),
+                row.kind,
+                row.state,
+                row.error,
+                row.metrics
+            ],
+        )?;
+        Ok(())
     }
 }

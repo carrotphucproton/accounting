@@ -1,6 +1,15 @@
-//! acc-app crate boundary. Phase 1 foundation; public contracts are defined in `MODULE_CONTRACTS.md`.
+//! Application layer: task orchestration and redacted logging.
+//! Use cases from MODULE_CONTRACTS section 5 hook in here in later phases.
 
 #![forbid(unsafe_code)]
+
+mod logging;
+mod orchestrator;
+
+pub use logging::{LogGuard, init_logging};
+pub use orchestrator::{
+    CancelOutcome, CommitGuard, JobContext, JobError, JobSpec, OrchestratorConfig, TaskOrchestrator,
+};
 
 use acc_engine as _;
 use acc_export as _;

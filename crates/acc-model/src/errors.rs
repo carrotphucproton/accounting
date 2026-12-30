@@ -175,6 +175,26 @@ impl TryFrom<AppErrorDef> for AppError {
 }
 
 impl AppError {
+    /// Build an error with no parameters/context and a nil correlation id.
+    /// Invalid codes fall back to `INT-9000` so callers with static codes do not
+    /// need a fallible path.
+    #[must_use]
+    pub fn from_code(code: &str, message_key: &str, retryable: bool) -> Self {
+        let code = ErrorCode::new(code).unwrap_or_else(|_| ErrorCode("INT-9000".into()));
+        let category = code.category();
+        Self {
+            code,
+            category,
+            severity: Severity::Error,
+            message_key: message_key.into(),
+            params: BTreeMap::new(),
+            context: Vec::new(),
+            retryable,
+            action: None,
+            correlation_id: Uuid::nil(),
+        }
+    }
+
     /// Build an error; the category is derived from the code prefix and an
     /// unknown prefix is rejected.
     pub fn new(
@@ -249,3 +269,11 @@ impl AppError {
         self.correlation_id
     }
 }
+
+impl std::fmt::Display for AppError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.code.as_str(), self.message_key)
+    }
+}
+
+impl std::error::Error for AppError {}

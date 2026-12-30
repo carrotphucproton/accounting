@@ -12,4 +12,4 @@ mod store;
 pub use audit::AuditRecord;
 pub use error::StoreError;
 pub use migrate::LATEST_SCHEMA_VERSION;
-pub use store::{ProjectStore, Tx};
+pub use store::{ProjectStore, TaskRow, Tx};
