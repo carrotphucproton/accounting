@@ -1,0 +1,8 @@
+body { font-family: system-ui, sans-serif; margin: 24px; color: #1f2937; }
+main { max-width: 960px; margin: 0 auto; }
+section { margin: 16px 0; padding: 12px; border: 1px solid #d1d5db; border-radius: 8px; }
+button { margin-right: 8px; padding: 6px 12px; cursor: pointer; }
+table { border-collapse: collapse; margin-top: 8px; width: 100%; }
+td, th { border: 1px solid #e5e7eb; padding: 4px 8px; text-align: left; }
+.error { color: #b91c1c; }
+.muted { color: #6b7280; }

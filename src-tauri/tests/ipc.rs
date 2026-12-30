@@ -1,0 +1,160 @@
+use acc_desktop::{DatasetPageInput, Desktop, ImportConfirmInput, PageReqInput};
+use acc_model::{ColumnSpec, DatasetId, LogicalType, NormSpec, Region, SheetId, TableSpec};
+use std::path::{Path, PathBuf};
+
+fn sample(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../samples")
+        .join(name)
+}
+
+#[test]
+fn import_preview_confirm_and_reopen_project() {
+    let dir = match tempfile::tempdir() {
+        Ok(d) => d,
+        Err(e) => panic!("tempdir: {e}"),
+    };
+    let root: &Path = dir.path();
+    let mut desktop = Desktop::new(root);
+    if let Err(e) = desktop.create_project("demo") {
+        panic!("create project: {:?}", e.code);
+    }
+    let tickets = match desktop.add_paths(&[sample("edge_cases.xlsx")]) {
+        Ok(t) => t,
+        Err(e) => panic!("tickets: {:?}", e.code),
+    };
+    let task =
+        match desktop.import_start(&tickets.iter().map(|t| t.ticket.clone()).collect::<Vec<_>>()) {
+            Ok(t) => t,
+            Err(e) => panic!("import: {:?}", e.code),
+        };
+    assert!(!task.is_empty());
+    let sources = match desktop.sources() {
+        Ok(s) => s,
+        Err(e) => panic!("sources: {:?}", e.code),
+    };
+    assert_eq!(sources.len(), 1);
+    let source = match sources.first() {
+        Some(s) => s,
+        None => panic!("source missing"),
+    };
+    let sheet = match source.sheets.iter().find(|s| s.name == "Dinh_dang") {
+        Some(s) => s,
+        None => panic!("sheet missing"),
+    };
+    let preview = match desktop.sheet_preview(&acc_desktop::SheetPreviewInput {
+        sheet_id: sheet.sheet_id.clone(),
+        req: PageReqInput {
+            offset: 0,
+            limit: 10,
+        },
+    }) {
+        Ok(p) => p,
+        Err(e) => panic!("preview: {:?}", e.code),
+    };
+    assert!(!preview.items.is_empty());
+    let proposals = match desktop.proposals(&source.source_id) {
+        Ok(p) => p,
+        Err(e) => panic!("proposals: {:?}", e.code),
+    };
+    let proposal = match proposals.first() {
+        Some(p) => p,
+        None => panic!("proposal missing"),
+    };
+    let region = match proposal.region {
+        Some(r) => r,
+        None => panic!("region missing"),
+    };
+    let header_row = proposal.header_row.unwrap_or(1);
+    let columns = proposal
+        .columns
+        .iter()
+        .map(|c| ColumnSpec {
+            source_col: c.source_col,
+            header: c.header.clone(),
+            logical: LogicalType::Text,
+            norm: NormSpec::default(),
+        })
+        .collect();
+    let spec = TableSpec {
+        dataset: DatasetId::from_u128(901),
+        sheet: SheetId::parse_str(&sheet.sheet_id).unwrap_or_else(|e| panic!("{e}")),
+        region: Region::new(
+            region.start_row(),
+            region.start_col(),
+            region.end_row(),
+            region.end_col(),
+        )
+        .unwrap_or_else(|e| panic!("{e}")),
+        header_row,
+        data_start_row: header_row.saturating_add(1),
+        total_rows: proposal.total_rows.clone(),
+        date_1904: false,
+        columns,
+    };
+    let confirm_task = match desktop.confirm(&ImportConfirmInput {
+        sheet_id: sheet.sheet_id.clone(),
+        spec,
+    }) {
+        Ok(t) => t,
+        Err(e) => panic!("confirm: {:?}", e.code),
+    };
+    assert!(!confirm_task.is_empty());
+    let page = match desktop.dataset_page(&DatasetPageInput {
+        dataset_id: DatasetId::from_u128(901).0.to_string(),
+        revision: 0,
+        req: PageReqInput {
+            offset: 0,
+            limit: 5,
+        },
+    }) {
+        Ok(p) => p,
+        Err(e) => panic!("dataset page: {:?}", e.code),
+    };
+    assert!(!page.items.is_empty());
+    drop(desktop);
+
+    let reopened = Desktop::new(root);
+    let mut reopened = reopened;
+    if let Err(e) = reopened.open_project("demo") {
+        panic!("open project: {:?}", e.code);
+    }
+    let page2 = match reopened.dataset_page(&DatasetPageInput {
+        dataset_id: DatasetId::from_u128(901).0.to_string(),
+        revision: 0,
+        req: PageReqInput {
+            offset: 0,
+            limit: 5,
+        },
+    }) {
+        Ok(p) => p,
+        Err(e) => panic!("dataset page after reopen: {:?}", e.code),
+    };
+    assert_eq!(page.items, page2.items);
+    assert_eq!(page.total, page2.total);
+}
+
+#[test]
+fn forged_or_reused_ticket_is_rejected() {
+    let dir = match tempfile::tempdir() {
+        Ok(d) => d,
+        Err(e) => panic!("tempdir: {e}"),
+    };
+    let mut desktop = Desktop::new(dir.path());
+    if let Err(e) = desktop.create_project("demo") {
+        panic!("create project: {:?}", e.code);
+    }
+    let bad = desktop.import_start(&["forged".to_string()]);
+    assert!(bad.is_err());
+    let tickets = match desktop.add_paths(&[sample("edge_cases.xlsx")]) {
+        Ok(t) => t,
+        Err(e) => panic!("tickets: {:?}", e.code),
+    };
+    let ticket = tickets
+        .first()
+        .map(|t| t.ticket.clone())
+        .unwrap_or_default();
+    assert!(desktop.import_start(std::slice::from_ref(&ticket)).is_ok());
+    let reused = desktop.import_start(&[ticket]);
+    assert!(reused.is_err());
+}

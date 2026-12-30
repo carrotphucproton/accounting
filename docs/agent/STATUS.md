@@ -15,12 +15,13 @@ Cập nhật: 2026-12-30.
 | P1.5 fix | Sửa 9 điểm kiểm tra độc lập: guard trên temp copy, preflight ZIP, hash streaming, xmlmeta theo rel, verify hash khi đọc, cảnh báo capability, giới hạn sheet/hidden, fixture + test | `ed6ba1a` |
 | P1.5b | Write API ép audit event ở mức kiểu bằng `AuditEntry`, compile-fail doctest, rà mọi đường ghi | xem commit P1.5b |
 | P1.6 fix | Giữ thứ tự cột theo TableSpec khi lưu/đọc, ghi invalid reason vào metadata, siết nhận diện dòng tổng | xem commit P1.6 fix |
+| P1.7 | Thin Tauri IPC + import preview UI, ticket một lần, E2E import rồi reopen | xem commit P1.7 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P1.7**: thin IPC + import preview UI.
+- **P2.1**: normalization.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -41,7 +42,7 @@ Cập nhật: 2026-12-30.
   - Đã có write API ép audit ở mức kiểu (P1.5b); audit chỉ là tamper-evident, không chống giả mạo khi kẻ tấn công ghi được file.
   - Đường ghi miễn audit (P1.5b): `upsert_task` và `interrupt_running_tasks` chỉ sửa bảng `task` (trạng thái vận hành/lỗi/metrics, không phải dữ liệu kế toán); migration schema trong `migrate.rs` chạy trước khi có `audit_event` và có backup trước migration; tạo file lock là phối hợp filesystem, không phải dữ liệu project. Mọi ghi `setting`, `column_chunk` và dữ liệu nghiệp vụ khác đi qua `ProjectStore::write` bắt buộc có `AuditEntry`.
 - Orchestrator/logging (P1.4):
-  - Progress chỉ log, chưa lưu metrics vào task row; event `task://progress` chưa có (P1.7).
+  - Progress chỉ log, chưa lưu metrics vào task row; event `task://progress` đã có ở lớp desktop thin slice? chưa phát event WebView.
   - Cancel task trong queue không bị xóa khỏi queue; chỉ bị đánh dấu khi tới lượt.
   - Chưa rotation retention 14 ngày, chưa có diagnostic report.
   - Task error chỉ lưu mã lỗi, chưa message_key/params.
@@ -54,6 +55,13 @@ Cập nhật: 2026-12-30.
   - Chuyển `f64` sang `Decimal` bằng chuỗi ngắn nhất; chưa áp dụng quy tắc 15 chữ số có ý nghĩa (P2.1).
   - `CellMetadata.number_format` lưu `FormatId` băm từ format string, chưa có bảng format gốc.
   - Header proposal dùng heuristic đơn giản (dòng đầu có ≥2 ô text; total row theo từ khóa Tổng/Tong/Total); cần kiểm thêm multi-row header thực tế.
+- Desktop/IPC (P1.7):
+  - `import_start`/`import_confirm` trong thin slice chạy đồng bộ trong desktop service, trả task id lưu memory; chưa nối vào `TaskOrchestrator`/background worker.
+  - UI hiện là HTML/JS tĩnh (`frontend/index.html`, `frontend/app.js`) để test luồng import/preview; UI React đầy đủ ở P6.1.
+  - File dialog dùng `tauri-plugin-dialog`; ticket chỉ lưu trong memory, dùng một lần, không giữ qua restart (đúng yêu cầu ticket mỏng).
+  - Chưa chạy WebView thật; E2E hiện test qua lớp `Desktop` (ticket, preview, confirm, dataset page, reopen), Tauri compile check đã qua.
+  - `import_pick_files`/preview chưa có phân trang server cho raw sheet vượt 50 ô UI hiện tại; IPC `PageDto` trả `total` dạng string theo ADR-13.
+  - Source registry chưa lưu DB đầy đủ; reopen chỉ kiểm dataset đã commit.
 - Ingest (P1.5 fix):
   - Hidden rows/cols chỉ có cho OOXML; `.xls` không có và reader trả cảnh báo `ING-W001` (hidden) + `ING-W002` (styles).
   - `.xls` đọc bằng range calamine trong bộ nhớ, không streaming cell; `.xls` mã hoá CFB trả `ING-2003`.

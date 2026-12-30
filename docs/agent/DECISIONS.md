@@ -44,3 +44,8 @@ Chỉ ghi các quyết định tự chủ không ảnh hưởng kết quả nghi
 | 2026-12-30 | P1.6 fix | Lưu `column_order` trong `dataset.spec` JSON và load theo thứ tự này | Giữ đúng thứ tự cột theo TableSpec, tránh hash mismatch khi spec đảo cột |
 | 2026-12-30 | P1.6 fix | Thêm `CellMetadata.invalid: Option<InvalidReason>`; build_dataset gán lý do khi conversion fail | Không để ngày invalid giống ô trống; P2.1 dùng lại lý do |
 | 2026-12-30 | P1.6 fix | Nhận diện total row chỉ khớp chính xác từ khóa Tổng/Tổng cộng/Total/Tong/Tong cong | Tránh bắt nhầm tên công ty như "Tổng công ty ABC" |
+| 2026-12-30 | P1.7 | Dùng Tauri 2 + `tauri-plugin-dialog`, frontend HTML/JS tĩnh cho thin slice | ADR-02 đã chọn Tauri 2; UI React đầy đủ để P6.1 |
+| 2026-12-30 | P1.7 | Ticket file nằm trong memory của `Desktop`, map ticket → path, bị xóa sau khi dùng | Mọi input từ UI vẫn là ticket, không nhận raw path; chống dùng lại ticket |
+| 2026-12-30 | P1.7 | IPC DTO dùng camelCase + `deny_unknown_fields`; `PageDto.total` là string; lỗi map sang `IpcError` | Theo ADR-13 và MODULE_CONTRACTS section 6 |
+| 2026-12-30 | P1.7 | `import_start`/`import_confirm` thin slice chạy đồng bộ, tạo task id tạm trong session | Có E2E chức năng sớm; nối TaskOrchestrator/event thật ở P1.7 tiếp theo hoặc P6 |
+| 2026-12-30 | P1.7 | Thêm dependency `chrono` cho acc-app (timestamp audit) và `tempfile` dev-dep cho acc-desktop | Đã có trong danh sách thư viện đã duyệt; thời gian chỉ dùng ở application layer |

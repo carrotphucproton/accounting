@@ -15,6 +15,7 @@ pub struct ColumnSpec {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TableSpec {
     pub dataset: DatasetId,
     pub sheet: SheetId,
