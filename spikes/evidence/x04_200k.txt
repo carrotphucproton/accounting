@@ -1,0 +1,3 @@
+file=../../samples/large_200k.xlsx rows=200001 cols=20 cells=4000020 parse_ms=2654 build_ms=523 total_ms=3178 rss_after_parse_mb=394.2 rss_after_build_mb=394.2 checksum=4216990
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:03.25
+	Maximum resident set size (kbytes): 403668

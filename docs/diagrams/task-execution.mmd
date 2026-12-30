@@ -1,0 +1,10 @@
+flowchart TB
+  ipc["IPC command handlers<br/>(async, never compute)"] -->|"submit"| q["Job queue, bounded"]
+  q --> sched["Scheduler<br/>1 heavy job at a time"]
+  sched --> job["Job thread"]
+  job -->|"parallel map, ordered collect"| pool["Rayon pool (cores - 1)"]
+  job -->|"write batches, bounded channel"| writer["Single DB writer thread"]
+  writer --> db[("project.db WAL")]
+  reads["Read commands<br/>paged queries"] --> ro["Read-only connections"] --> db
+  job -->|"progress, throttled"| ev["Event emitter"] --> ui["ui"]
+  cancel["cancel(TaskId)"] -->|"CancellationToken"| job

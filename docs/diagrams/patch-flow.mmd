@@ -1,0 +1,29 @@
+sequenceDiagram
+  actor U as Accountant
+  participant UI as ui
+  participant A as acc-app
+  participant E as Patch Management
+  participant S as acc-store
+  A->>S: suggestion (Proposed) with evidence
+  U->>UI: review before and after
+  alt reject
+    UI->>A: suggestion_reject(id, reason)
+    A->>S: status Rejected + audit
+  else accept or edit
+    UI->>A: suggestion_accept(id, edited_value?)
+    A->>E: check preconditions (cell hash, type, rule version)
+    alt stale
+      E-->>UI: PAT-4001, nothing applied
+    else valid
+      E-->>A: applied patch set + inverse
+      A->>S: one transaction: patch, revision+1, audit, mark runs stale
+      A-->>UI: new revision
+    end
+  end
+  U->>UI: Undo
+  UI->>A: patch_undo(dataset)
+  A->>E: apply inverse with preconditions
+  A->>S: append revert patch + audit
+  U->>UI: Redo
+  UI->>A: patch_redo(dataset)
+  A->>S: append reapply patch + audit

@@ -1,0 +1,12 @@
+flowchart TB
+  ui["ui"] -.->|"generated types + IPC"| desk["acc-desktop"]
+  desk --> app["acc-app"]
+  app --> ingest["acc-ingest"]
+  app --> engine["acc-engine"]
+  app --> store["acc-store"]
+  app --> export["acc-export"]
+  ingest --> model["acc-model"]
+  engine --> model
+  store --> model
+  export --> model
+  app --> model

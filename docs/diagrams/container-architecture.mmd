@@ -1,0 +1,29 @@
+flowchart TB
+  subgraph proc["One desktop process (Tauri 2)"]
+    subgraph wv["WebView"]
+      ui["ui: React + TypeScript"]
+    end
+    subgraph core["Rust core"]
+      desk["acc-desktop: IPC, dialogs, events"]
+      appl["acc-app: use cases, task orchestrator"]
+      ing["acc-ingest: workbook adapters"]
+      eng["acc-engine: pure deterministic logic"]
+      store["acc-store: repositories, audit"]
+      exp["acc-export: writer and verifier"]
+    end
+  end
+  files[("Source .xlsx .xlsm .xlsb .xls")]
+  db[("project.db")]
+  blobs[("sources/ (content addressed)")]
+  out[("exports/")]
+  ui -->|"invoke: typed commands"| desk
+  desk -->|"events: progress, state"| ui
+  desk --> appl
+  appl --> ing
+  appl --> eng
+  appl --> store
+  appl --> exp
+  ing --> files
+  ing --> blobs
+  store --> db
+  exp --> out

@@ -1,0 +1,4 @@
+file=../../spikes/fixtures/large_1m.xlsx rows=1000001 cols=20 cells=20000020 parse_ms=9231 build_ms=1274 total_ms=10507 rss_after_parse_mb=1499.1 rss_after_build_mb=1499.1 checksum=21009542
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:10.72
+	Maximum resident set size (kbytes): 1535072
+	Exit status: 0

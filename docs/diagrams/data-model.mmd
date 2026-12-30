@@ -1,0 +1,27 @@
+erDiagram
+  PROJECT ||--o{ SOURCE_FILE : registers
+  SOURCE_FILE ||--o{ WORKSHEET : contains
+  WORKSHEET ||--o{ DATASET : yields
+  DATASET ||--o{ DATA_COLUMN : has
+  DATA_COLUMN ||--o{ COLUMN_CHUNK : stores
+  DATASET ||--o{ ROW_RECORD : indexes
+  DATASET ||--o{ PATCH_SET : versioned_by
+  PATCH_SET ||--|{ PATCH_OP : contains
+  DATASET ||--o{ QUALITY_RUN : inspected_by
+  QUALITY_RUN ||--o{ FINDING : produces
+  FINDING ||--o{ SUGGESTION : may_propose
+  SUGGESTION ||--o| PATCH_SET : accepted_as
+  PROJECT ||--o{ RECON_RUN : executes
+  RECON_RUN ||--|{ RECON_INPUT : pins
+  DATASET ||--o{ RECON_INPUT : used_in
+  RECON_RUN ||--o{ MATCH_GROUP : decides
+  MATCH_GROUP ||--|{ MATCH_MEMBER : has
+  ROW_RECORD ||--o{ MATCH_MEMBER : participates
+  RECON_RUN ||--o{ CANDIDATE : suggests
+  MATCH_GROUP ||--o{ REVIEW_DECISION : reviewed_by
+  PROJECT ||--o{ RUN_GROUP : has
+  RUN_GROUP ||--|{ RECON_RUN : collects
+  PROJECT ||--o{ REJECTION : remembers
+  PROJECT ||--o{ RULESET : stores
+  PROJECT ||--o{ AUDIT_EVENT : records
+  PROJECT ||--o{ TASK : runs

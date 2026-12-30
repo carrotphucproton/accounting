@@ -1,0 +1,37 @@
+sequenceDiagram
+  actor U as Accountant
+  participant UI as ui
+  participant D as acc-desktop
+  participant A as acc-app
+  participant I as acc-ingest
+  participant E as acc-engine
+  participant S as acc-store
+  U->>UI: Import files
+  UI->>D: import_pick_files()
+  D->>D: Native file dialog
+  D-->>UI: FileTicket list (no raw paths accepted from UI)
+  UI->>D: import_start(tickets)
+  D->>A: ImportUseCase
+  A-->>UI: TaskId
+  loop each file
+    A->>I: guard(file): size, magic, zip limits, encryption
+    alt rejected
+      I-->>A: IngestError
+      A->>S: audit ImportRejected
+    else accepted
+      I->>I: copy to sources/, SHA-256 of the copy
+      I->>I: stream sheets: values, formulas, styles
+      I-->>A: RawWorkbook + ParseReport
+      A->>E: detect header and schema
+      E-->>A: TableProposal with evidence
+      A->>S: commit source, sheets, preview (task 1 ends)
+      A-->>UI: proposal and preview
+      U->>UI: confirm header row, column types
+      UI->>D: import_confirm(spec)
+      A->>I: reparse private copy (task 2)
+      A->>E: build Dataset, profile
+      A->>E: check row accounting invariant
+      A->>S: one transaction: dataset, chunks, audit
+    end
+  end
+  A-->>UI: task finished, per-file status

@@ -1,0 +1,15 @@
+flowchart LR
+  acct["Accountant"]
+  subgraph machine["User's computer (offline boundary)"]
+    app["Accounting Data Intelligence (desktop app)"]
+    src[("Source workbooks<br/>read-only")]
+    proj[("Project folder<br/>SQLite + source copies")]
+    out[("Exported .xlsx<br/>always new files")]
+    excel["Excel or other spreadsheet app"]
+  end
+  acct -->|"configure, review, approve"| app
+  src -->|"read bytes once"| app
+  app <-->|"datasets, decisions, audit"| proj
+  app -->|"write and verify"| out
+  out -->|"open"| excel
+  acct --> excel

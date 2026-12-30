@@ -1,0 +1,16 @@
+
+running 7 tests
+test tests::serial_1900_2026_roundtrip ... ok
+test tests::fractional_serial_uses_date_part ... ok
+test tests::serial_59_is_feb_28_1900 ... ok
+test tests::serial_60_is_invalid_1900_system ... ok
+test tests::serial_1_is_jan_1_1900 ... ok
+test tests::serial_61_is_mar_1_1900 ... ok
+test tests::serial_1904_epoch_and_sample ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+serial=59 is_1904=false -> 1900-02-28
+serial=60 is_1904=false -> Invalid (serial 60 does not exist in the 1900 date system)
+serial=61 is_1904=false -> 1900-03-01
+serial=44623 is_1904=true -> 2026-03-04

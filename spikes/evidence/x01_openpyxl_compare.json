@@ -1,0 +1,91 @@
+[
+ {
+  "file": "date_1904.xlsx",
+  "value_mismatches": [],
+  "formula_mismatches": [],
+  "format_mismatches": [],
+  "date_mismatches": [],
+  "sheet_mismatches": []
+ },
+ {
+  "file": "edge_cases.xlsx",
+  "value_mismatches": [],
+  "formula_mismatches": [],
+  "format_mismatches": [],
+  "date_mismatches": [
+   {
+    "cell": "Dinh_dang!8:1",
+    "openpyxl": "1900-02-28 00:00:00",
+    "calamine": {
+     "is_datetime": true,
+     "is_duration": false,
+     "kind": "DateTime",
+     "serial": 60.0,
+     "ymdhm": [
+      1900,
+      2,
+      29,
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   }
+  ],
+  "sheet_mismatches": []
+ },
+ {
+  "file": "hoadon_A.xlsx",
+  "value_mismatches": [],
+  "formula_mismatches": [],
+  "format_mismatches": [],
+  "date_mismatches": [],
+  "sheet_mismatches": []
+ },
+ {
+  "file": "soketoan_B.xlsx",
+  "value_mismatches": [],
+  "formula_mismatches": [],
+  "format_mismatches": [],
+  "date_mismatches": [],
+  "sheet_mismatches": []
+ },
+ {
+  "file": "x01_extra.xlsx",
+  "value_mismatches": [
+   {
+    "cell": "Extra!10:1",
+    "openpyxl_cached": "#N/A",
+    "calamine": {
+     "kind": "Error",
+     "value": "NA"
+    }
+   }
+  ],
+  "formula_mismatches": [],
+  "format_mismatches": [],
+  "date_mismatches": [
+   {
+    "cell": "Extra!4:1",
+    "openpyxl": "1900-02-28 00:00:00",
+    "calamine": {
+     "is_datetime": true,
+     "is_duration": false,
+     "kind": "DateTime",
+     "serial": 60.0,
+     "ymdhm": [
+      1900,
+      2,
+      29,
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   }
+  ],
+  "sheet_mismatches": []
+ }
+]

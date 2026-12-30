@@ -1,0 +1,30 @@
+== broken_not_excel.xlsx
+guard=REJECT code=ING-2002 msg=bad magic [97, 44, 98, 10, 49, 44, 50, 10] rss_mb=3.0
+exit=0
+== broken_truncated.xlsx
+guard=REJECT code=ING-2005 msg=zip: invalid Zip archive: Could not find EOCD rss_mb=3.2
+exit=0
+== deep_xml.xlsx
+guard=REJECT code=ING-2004 msg=ratio too high 1400110/1769 rss_mb=3.1
+exit=0
+== empty.xlsx
+guard=REJECT code=ING-2001 msg=empty file rss_mb=2.8
+exit=0
+== encrypted.xlsx
+guard=REJECT code=ING-2003 msg=encrypted zip entry rss_mb=3.3
+exit=0
+== huge_dimension.xlsx
+guard=ACCEPT
+parse=OK cells=4 rss_mb=3.4
+exit=0
+== truncated.xlsx
+guard=REJECT code=ING-2005 msg=zip: invalid Zip archive: Could not find EOCD rss_mb=3.2
+exit=0
+== wrong_magic.xlsx
+guard=REJECT code=ING-2002 msg=bad magic [110, 111, 116, 32, 97, 110, 32, 101] rss_mb=2.8
+exit=0
+== zip_bomb.xlsx
+guard=REJECT code=ING-2004 msg=ratio too high 60000213/58518 rss_mb=3.2
+exit=0
+guard=ACCEPT
+parse=OK cells=0 rss_mb=3.4

@@ -1,0 +1,26 @@
+sequenceDiagram
+  actor U as Accountant
+  participant UI as ui
+  participant D as acc-desktop
+  participant A as acc-app
+  participant X as acc-export
+  participant S as acc-store
+  U->>UI: Export run
+  UI->>D: export_pick_destination()
+  D-->>UI: DestinationTicket
+  UI->>A: export_plan(scope, options)
+  A->>S: load data, check invariants, stale flag
+  A->>X: build ExportPlan (sheets, limits, losses)
+  X-->>UI: planId and lossy items to acknowledge
+  U->>UI: acknowledge
+  UI->>A: export_start(planId, ticket, acknowledgements)
+  A->>S: recheck revisions and decision sequence
+  A->>X: write to temporary file
+  X->>X: reopen with reader, compare manifest
+  alt verification fails
+    X-->>A: EXP-7002, delete temporary file
+  else verified
+    X->>X: atomic rename, never over a source file
+    A->>S: audit ExportCompleted with SHA-256
+    A-->>UI: path and summary
+  end

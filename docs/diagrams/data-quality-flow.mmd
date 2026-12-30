@@ -1,0 +1,20 @@
+sequenceDiagram
+  actor U as Accountant
+  participant UI as ui
+  participant A as acc-app
+  participant E as acc-engine
+  participant S as acc-store
+  U->>UI: Run inspection (rule set)
+  UI->>A: quality_run(dataset, ruleset)
+  A->>S: load dataset revision N
+  A->>E: profile columns
+  A->>E: run rules in dependency order
+  E->>E: missing, duplicate, format, type checks
+  E->>E: anomaly detectors (never errors)
+  E-->>A: Findings with evidence, severity, status per rule
+  A->>E: derive suggestions for correctable findings
+  E-->>A: Proposed patch sets
+  A->>S: save run, findings, suggestions, audit
+  A-->>UI: summary counts
+  UI->>A: findings_page(filter, cursor)
+  A-->>UI: page with cell references

@@ -1,0 +1,35 @@
+sequenceDiagram
+  actor U as Accountant
+  participant UI as ui
+  participant A as acc-app
+  participant E as acc-engine
+  participant S as acc-store
+  U->>UI: Map columns, set passes and tolerances
+  UI->>A: recon_validate_config(config)
+  A->>E: type and completeness checks
+  E-->>UI: errors or accepted config
+  UI->>A: recon_start(config)
+  A->>S: pin revisions of A and B
+  A->>E: normalize keys and compare fields
+  E->>E: mark Invalid and Excluded
+  E->>E: build guard-key index over all rows
+  E->>E: group stage (all members, sum check)
+  loop each pass, most specific first
+    E->>E: group open records by key
+    E->>E: unique under pass and guard key gives pair
+    E->>E: otherwise Ambiguous and locks
+  end
+  E->>E: contradiction check across identity passes
+  E->>E: fuzzy candidates for remaining (Potential only)
+  E->>E: remaining open become Unmatched
+  A->>E: validate invariants
+  alt invariant violated
+    A->>S: mark run Failed, keep diagnostics
+  else valid
+    A->>S: save run atomically
+  end
+  A-->>UI: summary
+  U->>UI: resolve Ambiguous, Potential, Conflict
+  UI->>A: recon_decide(decision, expected hashes)
+  A->>E: revalidate exclusivity
+  A->>S: append decision and audit

@@ -1,0 +1,12 @@
+flowchart TB
+  build["CI build: locked deps, audit, tests"] -->|"signed installer"| inst["Offline installer<br/>includes WebView2 offline runtime"]
+  subgraph pc["Windows 10/11 office PC"]
+    exe["App binary (Rust + bundled SQLite)"]
+    wv["WebView2"]
+    cfg[("%APPDATA% settings, logs")]
+    proj[("User-chosen project folders")]
+  end
+  inst -->|"install from USB or LAN share"| exe
+  exe --> wv
+  exe --> cfg
+  exe --> proj

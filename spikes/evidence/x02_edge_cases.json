@@ -1,0 +1,49 @@
+{
+  "file": "../../samples/edge_cases.xlsx",
+  "hidden_row_values_read": [
+    {
+      "row": 17,
+      "sheet": "Dinh_dang",
+      "values": [
+        "String(\"dòng ẩn\")",
+        "String(\"vẫn phải được đọc\")",
+        "Empty"
+      ]
+    }
+  ],
+  "merges": {
+    "Dinh_dang": [
+      [
+        0,
+        0,
+        0,
+        2
+      ]
+    ],
+    "Sheet_an": []
+  },
+  "sheets": [
+    {
+      "name": "Dinh_dang",
+      "visible": "Visible"
+    },
+    {
+      "name": "Sheet_an",
+      "visible": "Hidden"
+    }
+  ],
+  "xml_hidden": {
+    "Dinh_dang": {
+      "hidden_cols": [
+        3
+      ],
+      "hidden_rows": [
+        17
+      ]
+    },
+    "Sheet_an": {
+      "hidden_cols": [],
+      "hidden_rows": []
+    }
+  }
+}

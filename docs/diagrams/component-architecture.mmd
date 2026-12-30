@@ -1,0 +1,42 @@
+flowchart LR
+  subgraph app["acc-app"]
+    orch["Task Orchestrator"]
+    uc["Use cases"]
+  end
+  subgraph ingest["acc-ingest"]
+    guard["File Guard"] --> reader["Excel Reader"] --> build["Table Builder"]
+  end
+  subgraph engine["acc-engine (no I/O)"]
+    schema["Schema Detection"]
+    prof["Profiling"]
+    map["Column Mapping"]
+    norm["Normalization"]
+    rules["Rule Engine + Quality"]
+    recon["Reconciliation"]
+    valid["Result Validator"]
+    sugg["Suggestion"]
+    patch["Patch Management"]
+  end
+  subgraph io["adapters"]
+    store["Project Storage"]
+    audit["Audit"]
+    exporter["Export + Verify"]
+  end
+  uc --> orch
+  orch --> guard
+  build -->|"Dataset"| schema
+  schema -->|"TableSpec"| prof
+  map -->|"MappingSpec"| norm
+  norm -->|"NormalizedView"| rules
+  norm -->|"NormalizedView"| recon
+  recon -->|"RunResult"| valid
+  rules -->|"Findings"| sugg
+  sugg -->|"proposed PatchSet"| patch
+  uc --> schema
+  uc --> map
+  uc --> rules
+  uc --> recon
+  uc --> patch
+  uc --> store
+  store --> audit
+  uc --> exporter

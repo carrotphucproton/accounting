@@ -1,0 +1,2579 @@
+{
+ "note": "Synthetic. Row numbers are Excel rows. Labels derived from architecture/06, not checked by an accountant.",
+ "config": {
+  "keys": [
+   "MST người bán",
+   "Ký hiệu",
+   "Số hóa đơn"
+  ],
+  "compare": [
+   "Thành tiền (tolerance 0)",
+   "Ngày (0 days)"
+  ],
+  "required": [
+   "Số hóa đơn",
+   "Thành tiền"
+  ],
+  "pass1": "exact, identity, autoConfirm",
+  "pass2": "trim + case fold + strip leading zeros, identity, autoConfirm=false",
+  "group": "same keys, sum of Thành tiền, autoConfirm",
+  "fuzzy": "block by amount, minScore 0.80"
+ },
+ "cases": [
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    2
+   ],
+   "b_rows": [
+    2
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    3
+   ],
+   "b_rows": [
+    3
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    4
+   ],
+   "b_rows": [
+    4
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    5
+   ],
+   "b_rows": [
+    5
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    6
+   ],
+   "b_rows": [
+    6
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    7
+   ],
+   "b_rows": [
+    7
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    8
+   ],
+   "b_rows": [
+    8
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    9
+   ],
+   "b_rows": [
+    9
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    10
+   ],
+   "b_rows": [
+    10
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    11
+   ],
+   "b_rows": [
+    11
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    12
+   ],
+   "b_rows": [
+    12
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    13
+   ],
+   "b_rows": [
+    13
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    14
+   ],
+   "b_rows": [
+    14
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    15
+   ],
+   "b_rows": [
+    15
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    16
+   ],
+   "b_rows": [
+    16
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    17
+   ],
+   "b_rows": [
+    17
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    18
+   ],
+   "b_rows": [
+    18
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    19
+   ],
+   "b_rows": [
+    19
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    20
+   ],
+   "b_rows": [
+    20
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    21
+   ],
+   "b_rows": [
+    21
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    22
+   ],
+   "b_rows": [
+    22
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    23
+   ],
+   "b_rows": [
+    23
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    24
+   ],
+   "b_rows": [
+    24
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    25
+   ],
+   "b_rows": [
+    25
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    26
+   ],
+   "b_rows": [
+    26
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    27
+   ],
+   "b_rows": [
+    27
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    28
+   ],
+   "b_rows": [
+    28
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    29
+   ],
+   "b_rows": [
+    29
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    30
+   ],
+   "b_rows": [
+    30
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    31
+   ],
+   "b_rows": [
+    31
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    32
+   ],
+   "b_rows": [
+    32
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    33
+   ],
+   "b_rows": [
+    33
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    34
+   ],
+   "b_rows": [
+    34
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    35
+   ],
+   "b_rows": [
+    35
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    36
+   ],
+   "b_rows": [
+    36
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    37
+   ],
+   "b_rows": [
+    37
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    38
+   ],
+   "b_rows": [
+    38
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    39
+   ],
+   "b_rows": [
+    39
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    40
+   ],
+   "b_rows": [
+    40
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    41
+   ],
+   "b_rows": [
+    41
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    42
+   ],
+   "b_rows": [
+    42
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    43
+   ],
+   "b_rows": [
+    43
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    44
+   ],
+   "b_rows": [
+    44
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    45
+   ],
+   "b_rows": [
+    45
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    46
+   ],
+   "b_rows": [
+    46
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    47
+   ],
+   "b_rows": [
+    47
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    48
+   ],
+   "b_rows": [
+    48
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    49
+   ],
+   "b_rows": [
+    49
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    50
+   ],
+   "b_rows": [
+    50
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    51
+   ],
+   "b_rows": [
+    51
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    52
+   ],
+   "b_rows": [
+    52
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    53
+   ],
+   "b_rows": [
+    53
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    54
+   ],
+   "b_rows": [
+    54
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    55
+   ],
+   "b_rows": [
+    55
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    56
+   ],
+   "b_rows": [
+    56
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    57
+   ],
+   "b_rows": [
+    57
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    58
+   ],
+   "b_rows": [
+    58
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    59
+   ],
+   "b_rows": [
+    59
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    60
+   ],
+   "b_rows": [
+    60
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    61
+   ],
+   "b_rows": [
+    61
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    62
+   ],
+   "b_rows": [
+    62
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    63
+   ],
+   "b_rows": [
+    63
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    64
+   ],
+   "b_rows": [
+    64
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    65
+   ],
+   "b_rows": [
+    65
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    66
+   ],
+   "b_rows": [
+    66
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    67
+   ],
+   "b_rows": [
+    67
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    68
+   ],
+   "b_rows": [
+    68
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    69
+   ],
+   "b_rows": [
+    69
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    70
+   ],
+   "b_rows": [
+    70
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    71
+   ],
+   "b_rows": [
+    71
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    72
+   ],
+   "b_rows": [
+    72
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    73
+   ],
+   "b_rows": [
+    73
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    74
+   ],
+   "b_rows": [
+    74
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    75
+   ],
+   "b_rows": [
+    75
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    76
+   ],
+   "b_rows": [
+    76
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    77
+   ],
+   "b_rows": [
+    77
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    78
+   ],
+   "b_rows": [
+    78
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    79
+   ],
+   "b_rows": [
+    79
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    80
+   ],
+   "b_rows": [
+    80
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    81
+   ],
+   "b_rows": [
+    81
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    82
+   ],
+   "b_rows": [
+    82
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    83
+   ],
+   "b_rows": [
+    83
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    84
+   ],
+   "b_rows": [
+    84
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    85
+   ],
+   "b_rows": [
+    85
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    86
+   ],
+   "b_rows": [
+    86
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    87
+   ],
+   "b_rows": [
+    87
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    88
+   ],
+   "b_rows": [
+    88
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    89
+   ],
+   "b_rows": [
+    89
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    90
+   ],
+   "b_rows": [
+    90
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    91
+   ],
+   "b_rows": [
+    91
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    92
+   ],
+   "b_rows": [
+    92
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    93
+   ],
+   "b_rows": [
+    93
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    94
+   ],
+   "b_rows": [
+    94
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    95
+   ],
+   "b_rows": [
+    95
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    96
+   ],
+   "b_rows": [
+    96
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    97
+   ],
+   "b_rows": [
+    97
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    98
+   ],
+   "b_rows": [
+    98
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    99
+   ],
+   "b_rows": [
+    99
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    100
+   ],
+   "b_rows": [
+    100
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    101
+   ],
+   "b_rows": [
+    101
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    102
+   ],
+   "b_rows": [
+    102
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    103
+   ],
+   "b_rows": [
+    103
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    104
+   ],
+   "b_rows": [
+    104
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    105
+   ],
+   "b_rows": [
+    105
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    106
+   ],
+   "b_rows": [
+    106
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    107
+   ],
+   "b_rows": [
+    107
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    108
+   ],
+   "b_rows": [
+    108
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    109
+   ],
+   "b_rows": [
+    109
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    110
+   ],
+   "b_rows": [
+    110
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    111
+   ],
+   "b_rows": [
+    111
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    112
+   ],
+   "b_rows": [
+    112
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    113
+   ],
+   "b_rows": [
+    113
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    114
+   ],
+   "b_rows": [
+    114
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    115
+   ],
+   "b_rows": [
+    115
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    116
+   ],
+   "b_rows": [
+    116
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    117
+   ],
+   "b_rows": [
+    117
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    118
+   ],
+   "b_rows": [
+    118
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    119
+   ],
+   "b_rows": [
+    119
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    120
+   ],
+   "b_rows": [
+    120
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    121
+   ],
+   "b_rows": [
+    121
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    122
+   ],
+   "b_rows": [
+    122
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    123
+   ],
+   "b_rows": [
+    123
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    124
+   ],
+   "b_rows": [
+    124
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    125
+   ],
+   "b_rows": [
+    125
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    126
+   ],
+   "b_rows": [
+    126
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    127
+   ],
+   "b_rows": [
+    127
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    128
+   ],
+   "b_rows": [
+    128
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    129
+   ],
+   "b_rows": [
+    129
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    130
+   ],
+   "b_rows": [
+    130
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    131
+   ],
+   "b_rows": [
+    131
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    132
+   ],
+   "b_rows": [
+    132
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    133
+   ],
+   "b_rows": [
+    133
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    134
+   ],
+   "b_rows": [
+    134
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    135
+   ],
+   "b_rows": [
+    135
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    136
+   ],
+   "b_rows": [
+    136
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    137
+   ],
+   "b_rows": [
+    137
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    138
+   ],
+   "b_rows": [
+    138
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    139
+   ],
+   "b_rows": [
+    139
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    140
+   ],
+   "b_rows": [
+    140
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    141
+   ],
+   "b_rows": [
+    141
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    142
+   ],
+   "b_rows": [
+    142
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    143
+   ],
+   "b_rows": [
+    143
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    144
+   ],
+   "b_rows": [
+    144
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    145
+   ],
+   "b_rows": [
+    145
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    146
+   ],
+   "b_rows": [
+    146
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    147
+   ],
+   "b_rows": [
+    147
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    148
+   ],
+   "b_rows": [
+    148
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    149
+   ],
+   "b_rows": [
+    149
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    150
+   ],
+   "b_rows": [
+    150
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    151
+   ],
+   "b_rows": [
+    151
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    152
+   ],
+   "b_rows": [
+    152
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    153
+   ],
+   "b_rows": [
+    153
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    154
+   ],
+   "b_rows": [
+    154
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    155
+   ],
+   "b_rows": [
+    155
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    156
+   ],
+   "b_rows": [
+    156
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    157
+   ],
+   "b_rows": [
+    157
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    158
+   ],
+   "b_rows": [
+    158
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    159
+   ],
+   "b_rows": [
+    159
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    160
+   ],
+   "b_rows": [
+    160
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    161
+   ],
+   "b_rows": [
+    161
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    162
+   ],
+   "b_rows": [
+    162
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    163
+   ],
+   "b_rows": [
+    163
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    164
+   ],
+   "b_rows": [
+    164
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    165
+   ],
+   "b_rows": [
+    165
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    166
+   ],
+   "b_rows": [
+    166
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    167
+   ],
+   "b_rows": [
+    167
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    168
+   ],
+   "b_rows": [
+    168
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    169
+   ],
+   "b_rows": [
+    169
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    170
+   ],
+   "b_rows": [
+    170
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    171
+   ],
+   "b_rows": [
+    171
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    172
+   ],
+   "b_rows": [
+    172
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    173
+   ],
+   "b_rows": [
+    173
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    174
+   ],
+   "b_rows": [
+    174
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    175
+   ],
+   "b_rows": [
+    175
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    176
+   ],
+   "b_rows": [
+    176
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    177
+   ],
+   "b_rows": [
+    177
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    178
+   ],
+   "b_rows": [
+    178
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    179
+   ],
+   "b_rows": [
+    179
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    180
+   ],
+   "b_rows": [
+    180
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    181
+   ],
+   "b_rows": [
+    181
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    182
+   ],
+   "b_rows": [
+    182
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    183
+   ],
+   "b_rows": [
+    183
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    184
+   ],
+   "b_rows": [
+    184
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    185
+   ],
+   "b_rows": [
+    185
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    186
+   ],
+   "b_rows": [
+    186
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    187
+   ],
+   "b_rows": [
+    187
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    188
+   ],
+   "b_rows": [
+    188
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    189
+   ],
+   "b_rows": [
+    189
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    190
+   ],
+   "b_rows": [
+    190
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    191
+   ],
+   "b_rows": [
+    191
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    192
+   ],
+   "b_rows": [
+    192
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    193
+   ],
+   "b_rows": [
+    193
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    194
+   ],
+   "b_rows": [
+    194
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    195
+   ],
+   "b_rows": [
+    195
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    196
+   ],
+   "b_rows": [
+    196
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    197
+   ],
+   "b_rows": [
+    197
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    198
+   ],
+   "b_rows": [
+    198
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    199
+   ],
+   "b_rows": [
+    199
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    200
+   ],
+   "b_rows": [
+    200
+   ]
+  },
+  {
+   "case": "clean",
+   "expected": "Matched",
+   "a_rows": [
+    201
+   ],
+   "b_rows": [
+    201
+   ]
+  },
+  {
+   "case": "leading_zero",
+   "expected": "PendingReview",
+   "a_rows": [
+    202
+   ],
+   "b_rows": [
+    202
+   ]
+  },
+  {
+   "case": "space_and_case",
+   "expected": "PendingReview",
+   "a_rows": [
+    203
+   ],
+   "b_rows": [
+    203
+   ]
+  },
+  {
+   "case": "amount_differs",
+   "expected": "Conflict",
+   "a_rows": [
+    204
+   ],
+   "b_rows": [
+    204
+   ]
+  },
+  {
+   "case": "date_differs",
+   "expected": "Conflict",
+   "a_rows": [
+    205
+   ],
+   "b_rows": [
+    205
+   ]
+  },
+  {
+   "case": "duplicate_2_vs_2",
+   "expected": "Ambiguous",
+   "a_rows": [
+    206,
+    207
+   ],
+   "b_rows": [
+    206,
+    207
+   ]
+  },
+  {
+   "case": "split_1_to_3",
+   "expected": "GroupMatched",
+   "a_rows": [
+    208
+   ],
+   "b_rows": [
+    208,
+    209,
+    210
+   ]
+  },
+  {
+   "case": "entered_twice_in_B",
+   "expected": "Conflict",
+   "a_rows": [
+    209
+   ],
+   "b_rows": [
+    211,
+    212
+   ]
+  },
+  {
+   "case": "only_in_A",
+   "expected": "Unmatched",
+   "a_rows": [
+    210
+   ],
+   "b_rows": []
+  },
+  {
+   "case": "only_in_B",
+   "expected": "Unmatched",
+   "a_rows": [],
+   "b_rows": [
+    213
+   ]
+  },
+  {
+   "case": "typo_in_number",
+   "expected": "Potential",
+   "a_rows": [
+    211
+   ],
+   "b_rows": [
+    214
+   ]
+  },
+  {
+   "case": "invalid_amount_in_A",
+   "expected": "Invalid",
+   "a_rows": [
+    212
+   ],
+   "b_rows": []
+  },
+  {
+   "case": "leading_zero",
+   "expected": "PendingReview",
+   "a_rows": [
+    213
+   ],
+   "b_rows": [
+    215
+   ]
+  },
+  {
+   "case": "space_and_case",
+   "expected": "PendingReview",
+   "a_rows": [
+    214
+   ],
+   "b_rows": [
+    216
+   ]
+  },
+  {
+   "case": "amount_differs",
+   "expected": "Conflict",
+   "a_rows": [
+    215
+   ],
+   "b_rows": [
+    217
+   ]
+  },
+  {
+   "case": "date_differs",
+   "expected": "Conflict",
+   "a_rows": [
+    216
+   ],
+   "b_rows": [
+    218
+   ]
+  },
+  {
+   "case": "duplicate_2_vs_2",
+   "expected": "Ambiguous",
+   "a_rows": [
+    217,
+    218
+   ],
+   "b_rows": [
+    219,
+    220
+   ]
+  },
+  {
+   "case": "split_1_to_3",
+   "expected": "GroupMatched",
+   "a_rows": [
+    219
+   ],
+   "b_rows": [
+    221,
+    222,
+    223
+   ]
+  },
+  {
+   "case": "entered_twice_in_B",
+   "expected": "Conflict",
+   "a_rows": [
+    220
+   ],
+   "b_rows": [
+    224,
+    225
+   ]
+  },
+  {
+   "case": "only_in_A",
+   "expected": "Unmatched",
+   "a_rows": [
+    221
+   ],
+   "b_rows": []
+  },
+  {
+   "case": "only_in_B",
+   "expected": "Unmatched",
+   "a_rows": [],
+   "b_rows": [
+    226
+   ]
+  },
+  {
+   "case": "typo_in_number",
+   "expected": "Potential",
+   "a_rows": [
+    222
+   ],
+   "b_rows": [
+    227
+   ]
+  },
+  {
+   "case": "invalid_amount_in_A",
+   "expected": "Invalid",
+   "a_rows": [
+    223
+   ],
+   "b_rows": []
+  },
+  {
+   "case": "leading_zero",
+   "expected": "PendingReview",
+   "a_rows": [
+    224
+   ],
+   "b_rows": [
+    228
+   ]
+  },
+  {
+   "case": "space_and_case",
+   "expected": "PendingReview",
+   "a_rows": [
+    225
+   ],
+   "b_rows": [
+    229
+   ]
+  },
+  {
+   "case": "amount_differs",
+   "expected": "Conflict",
+   "a_rows": [
+    226
+   ],
+   "b_rows": [
+    230
+   ]
+  },
+  {
+   "case": "date_differs",
+   "expected": "Conflict",
+   "a_rows": [
+    227
+   ],
+   "b_rows": [
+    231
+   ]
+  },
+  {
+   "case": "duplicate_2_vs_2",
+   "expected": "Ambiguous",
+   "a_rows": [
+    228,
+    229
+   ],
+   "b_rows": [
+    232,
+    233
+   ]
+  },
+  {
+   "case": "split_1_to_3",
+   "expected": "GroupMatched",
+   "a_rows": [
+    230
+   ],
+   "b_rows": [
+    234,
+    235,
+    236
+   ]
+  },
+  {
+   "case": "entered_twice_in_B",
+   "expected": "Conflict",
+   "a_rows": [
+    231
+   ],
+   "b_rows": [
+    237,
+    238
+   ]
+  },
+  {
+   "case": "only_in_A",
+   "expected": "Unmatched",
+   "a_rows": [
+    232
+   ],
+   "b_rows": []
+  },
+  {
+   "case": "only_in_B",
+   "expected": "Unmatched",
+   "a_rows": [],
+   "b_rows": [
+    239
+   ]
+  },
+  {
+   "case": "typo_in_number",
+   "expected": "Potential",
+   "a_rows": [
+    233
+   ],
+   "b_rows": [
+    240
+   ]
+  },
+  {
+   "case": "invalid_amount_in_A",
+   "expected": "Invalid",
+   "a_rows": [
+    234
+   ],
+   "b_rows": []
+  },
+  {
+   "case": "leading_zero",
+   "expected": "PendingReview",
+   "a_rows": [
+    235
+   ],
+   "b_rows": [
+    241
+   ]
+  },
+  {
+   "case": "space_and_case",
+   "expected": "PendingReview",
+   "a_rows": [
+    236
+   ],
+   "b_rows": [
+    242
+   ]
+  },
+  {
+   "case": "amount_differs",
+   "expected": "Conflict",
+   "a_rows": [
+    237
+   ],
+   "b_rows": [
+    243
+   ]
+  },
+  {
+   "case": "date_differs",
+   "expected": "Conflict",
+   "a_rows": [
+    238
+   ],
+   "b_rows": [
+    244
+   ]
+  },
+  {
+   "case": "duplicate_2_vs_2",
+   "expected": "Ambiguous",
+   "a_rows": [
+    239,
+    240
+   ],
+   "b_rows": [
+    245,
+    246
+   ]
+  },
+  {
+   "case": "split_1_to_3",
+   "expected": "GroupMatched",
+   "a_rows": [
+    241
+   ],
+   "b_rows": [
+    247,
+    248,
+    249
+   ]
+  },
+  {
+   "case": "entered_twice_in_B",
+   "expected": "Conflict",
+   "a_rows": [
+    242
+   ],
+   "b_rows": [
+    250,
+    251
+   ]
+  },
+  {
+   "case": "only_in_A",
+   "expected": "Unmatched",
+   "a_rows": [
+    243
+   ],
+   "b_rows": []
+  },
+  {
+   "case": "only_in_B",
+   "expected": "Unmatched",
+   "a_rows": [],
+   "b_rows": [
+    252
+   ]
+  },
+  {
+   "case": "typo_in_number",
+   "expected": "Potential",
+   "a_rows": [
+    244
+   ],
+   "b_rows": [
+    253
+   ]
+  },
+  {
+   "case": "invalid_amount_in_A",
+   "expected": "Invalid",
+   "a_rows": [
+    245
+   ],
+   "b_rows": []
+  },
+  {
+   "case": "leading_zero",
+   "expected": "PendingReview",
+   "a_rows": [
+    246
+   ],
+   "b_rows": [
+    254
+   ]
+  },
+  {
+   "case": "space_and_case",
+   "expected": "PendingReview",
+   "a_rows": [
+    247
+   ],
+   "b_rows": [
+    255
+   ]
+  },
+  {
+   "case": "amount_differs",
+   "expected": "Conflict",
+   "a_rows": [
+    248
+   ],
+   "b_rows": [
+    256
+   ]
+  },
+  {
+   "case": "date_differs",
+   "expected": "Conflict",
+   "a_rows": [
+    249
+   ],
+   "b_rows": [
+    257
+   ]
+  },
+  {
+   "case": "duplicate_2_vs_2",
+   "expected": "Ambiguous",
+   "a_rows": [
+    250,
+    251
+   ],
+   "b_rows": [
+    258,
+    259
+   ]
+  },
+  {
+   "case": "split_1_to_3",
+   "expected": "GroupMatched",
+   "a_rows": [
+    252
+   ],
+   "b_rows": [
+    260,
+    261,
+    262
+   ]
+  },
+  {
+   "case": "entered_twice_in_B",
+   "expected": "Conflict",
+   "a_rows": [
+    253
+   ],
+   "b_rows": [
+    263,
+    264
+   ]
+  },
+  {
+   "case": "only_in_A",
+   "expected": "Unmatched",
+   "a_rows": [
+    254
+   ],
+   "b_rows": []
+  },
+  {
+   "case": "only_in_B",
+   "expected": "Unmatched",
+   "a_rows": [],
+   "b_rows": [
+    265
+   ]
+  },
+  {
+   "case": "typo_in_number",
+   "expected": "Potential",
+   "a_rows": [
+    255
+   ],
+   "b_rows": [
+    266
+   ]
+  },
+  {
+   "case": "invalid_amount_in_A",
+   "expected": "Invalid",
+   "a_rows": [
+    256
+   ],
+   "b_rows": []
+  },
+  {
+   "case": "total_row",
+   "expected": "Excluded",
+   "a_rows": [
+    257
+   ],
+   "b_rows": [
+    267
+   ]
+  }
+ ]
+}

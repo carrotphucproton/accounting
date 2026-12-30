@@ -1,0 +1,16 @@
+[package]
+name = "p0"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1"
+calamine = "0.41"
+rust_decimal = { version = "1", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+rust_xlsxwriter = { version = "0.90", features = ["constant_memory"] }
+ts-rs = "11"
+quick-xml = "0.42"
+zip = "9"
