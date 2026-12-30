@@ -1,0 +1,17 @@
+[package]
+name = "acc-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+acc-model = { path = "../acc-model" }
+acc-ingest = { path = "../acc-ingest" }
+acc-engine = { path = "../acc-engine" }
+acc-store = { path = "../acc-store" }
+acc-export = { path = "../acc-export" }
