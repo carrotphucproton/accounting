@@ -20,12 +20,13 @@ Cập nhật: 2026-12-30.
 | P2.2 | Profiling cột, Rule trait/RuleSet/inspect, 15 built-in rules, fixture test | xem commit P2.2 + P2.2 fix |
 | P2.3 | Declarative user rules (JSON closed operators), suggestions, fuzz target rule JSON | xem commit P2.3 |
 | P3.1 | Naive reference reconciler test-only (O(n*m)) + hand cases T08/T09/T10 | xem commit P3.1 |
+| P3.2 | Mapping proposals and ReconConfig validation (T16) | xem commit P3.2 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P3.2**: mapping and config validation.
+- **P3.3**: validate_run, before the engine.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -83,6 +84,11 @@ Cập nhật: 2026-12-30.
   - 15 built-in rule id theo architecture/07; `Q-SCHEMA-DIFF` trả `Skipped` vì chưa có bảng so sánh; `Q-TAXID-SHAPE` chỉ chạy khi cấu hình cột; `Q-ZERO-LOST-RISK` thấy sparse metadata (build_dataset ghi Number + number_format cho cột Code); `Q-DUP-KEY` ghép tuple nhiều cột và phát 1 finding/nhóm; `Q-CODE-ZERO` chỉ bắn khi có >=2 chuỗi khác nhau; `Q-OUTLIER-MAD` dùng ngưỡng xấp xỉ 3*MAD (chưa phải robust z-score đầy đủ); `Q-NAME-VARIANT` finding chưa có cell refs chi tiết.
   - `RuleConfig` hiện có rule/severity/columns/params; rule JSON declarative đầy đủ để P2.3.
   - `inspect` kiểm tra trùng id/thiếu phụ thuộc/chu trình `depends_on` (VAL-3003/VAL-3004), sắp topo trước priority/id; cancel được kiểm tra định kỳ mỗi 4096 dòng trong các vòng lặp row và trả `RES-6001`.
+- Reconciliation mapping/config (P3.2):
+  - `acc-model::recon` định nghĩa `ReconConfig`, `ReconPass`, `ComparePair`, `GroupConfig`, `FuzzyConfig`, `MappingProposal`; serde `deny_unknown_fields`, camelCase.
+  - `propose_mapping(a,b)` so khớp header đã chuẩn hoá NFC/lowercase/bỏ dấu phân cách, fallback Levenshtein; chỉ đề xuất cặp cùng kiểu tương thích (Text/Code, Integer/Decimal, Date/DateTime), không tự áp dụng.
+  - `validate_config(cfg,a,b)` trả `ValidConfig` (chỉ tạo qua hàm này), kiểm side dataset, required, pass id/key/profile, compare/tolerance/type compatibility, group keys/tolerance, fuzzy topK/minScore/block; lỗi `VAL-3101` thiếu cột, `VAL-3102` lệch kiểu, `VAL-3103` cấu hình sai, `VAL-3104` sai dataset side.
+  - Chưa có mapping UI/confirm flow, chưa dùng `strsim`; similarity tự viết Levenshtein; shape `GroupConfig`/`FuzzyConfig` là tạm, chốt đầy đủ ở P3.5/P3.6.
 - Reconciliation reference (P3.1):
   - `crates/acc-engine/tests/common/reference.rs` là oracle test-only, O(n*m), không được import vào production; hiện hỗ trợ exact/composite keys, loại dòng Excluded/Invalid, compare diffs (Conflict), contradiction giữa các identity pass, autoConfirm và normalization loose.
   - Hand cases: T08 duplicate keys -> Ambiguous; T09 second record equal after normalization -> Ambiguous; T10 two identity passes point to different partners -> Ambiguous; unique pair + compare -> Matched/Conflict; Excluded/Invalid classification.

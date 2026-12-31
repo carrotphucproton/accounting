@@ -4,6 +4,7 @@
 
 use acc_model as _;
 
+mod config;
 mod nfc_table;
 mod normalization;
 mod profile;
@@ -12,6 +13,7 @@ mod rules;
 mod suggestion;
 mod user_rules;
 
+pub use config::{ValidConfig, propose_mapping, validate_config};
 pub use normalization::normalize;
 pub use profile::profile;
 pub use proposal::propose_table;
