@@ -6,6 +6,7 @@ use acc_model as _;
 
 mod config;
 mod cross_check;
+mod decisions;
 mod nfc_table;
 mod normalization;
 mod patch;
@@ -19,6 +20,7 @@ mod validate;
 
 pub use config::{ValidConfig, propose_mapping, validate_config};
 pub use cross_check::{apply_cross_check, cross_check, validate_run_group};
+pub use decisions::{apply_decision, apply_decision_to_run, decision_rejection};
 pub use normalization::normalize;
 pub use patch::{apply_patch, cell_hash, dataset_hash, row_hash};
 pub use profile::profile;

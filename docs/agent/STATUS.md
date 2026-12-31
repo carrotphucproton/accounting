@@ -28,12 +28,13 @@ Cập nhật: 2026-12-30.
 | P3.6 | Fuzzy candidates (blocking, score, top-K, Potential, never confirms) | xem commit P3.6 |
 | P3.7 | Golden gate synthetic zero false auto + perf reconcile 20k debug | xem commit P3.7 |
 | P4.1 | Patch engine apply/inverse, SetCell/Exclude/Restore, hash preconditions, T19 | xem commit P4.1 |
+| P4.2 | Decision transitions, exclusivity, review API, T26 rejection persistence | xem commit P4.2 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P4.2**: decisions and review API.
+- **P5.1**: export plan and writer.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -91,6 +92,11 @@ Cập nhật: 2026-12-30.
   - 15 built-in rule id theo architecture/07; `Q-SCHEMA-DIFF` trả `Skipped` vì chưa có bảng so sánh; `Q-TAXID-SHAPE` chỉ chạy khi cấu hình cột; `Q-ZERO-LOST-RISK` thấy sparse metadata (build_dataset ghi Number + number_format cho cột Code); `Q-DUP-KEY` ghép tuple nhiều cột và phát 1 finding/nhóm; `Q-CODE-ZERO` chỉ bắn khi có >=2 chuỗi khác nhau; `Q-OUTLIER-MAD` dùng ngưỡng xấp xỉ 3*MAD (chưa phải robust z-score đầy đủ); `Q-NAME-VARIANT` finding chưa có cell refs chi tiết.
   - `RuleConfig` hiện có rule/severity/columns/params; rule JSON declarative đầy đủ để P2.3.
   - `inspect` kiểm tra trùng id/thiếu phụ thuộc/chu trình `depends_on` (VAL-3003/VAL-3004), sắp topo trước priority/id; cancel được kiểm tra định kỳ mỗi 4096 dòng trong các vòng lặp row và trả `RES-6001`.
+- Decisions/review (P4.2):
+  - `apply_decision` / `apply_decision_to_run`: kiểm expected row hashes (`PAT-4001`), exclusivity (`REC-5004`), Confirm PendingReview -> Matched, Confirm Conflict -> Conflict (UserConfirmed), Reject/Unmatch -> Unmatched (UserRejected), Note giữ nguyên, Confirm Potential/Ambiguous tạo Manual group kèm diffs; validate_run lại sau decision.
+  - `decision_rejection` tạo `Rejection` hash key+compare để lần reconcile sau không auto-confirm cặp đã reject; T26 test patch note không liên quan rồi rerun vẫn PendingReview.
+  - Test đủ transition, stale hash, exclusivity, reject rejection.
+  - Giới hạn: decision chưa lưu store/audit, chưa có decision sequence/optimistic concurrency ngoài row hash, chưa có API note lưu vết; confirm Ambiguous nhiều dòng tạo manual group một lần (chưa hỗ trợ chọn subset lặp lại).
 - Patch engine (P4.1):
   - `acc-model::patch`: `PatchSetId`, `PatchKind`, `PatchOp` (SetCell/ExcludeRow/RestoreRow), `PatchSet`, `AppliedPatch`; thêm `RowClass::Excluded`.
   - `apply_patch` all-or-nothing trên clone view, kiểm dataset id, cell/row hash precondition (`PAT-4001`), normalize new value theo cột, trả inverse ops và revision+1, hash before/after; `cell_hash`/`row_hash`/`dataset_hash` deterministic trên normalized value + row class.

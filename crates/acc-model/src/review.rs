@@ -193,8 +193,17 @@ impl MatchGroup {
     #[must_use]
     pub fn outcome(&self) -> Outcome {
         match self.state {
-            ReviewState::AutoConfirmed | ReviewState::UserConfirmed => {
+            ReviewState::AutoConfirmed => {
                 if self.kind == MatchKind::Group {
+                    Outcome::GroupMatched
+                } else {
+                    Outcome::Matched
+                }
+            }
+            ReviewState::UserConfirmed => {
+                if !self.diffs.is_empty() {
+                    Outcome::Conflict
+                } else if self.kind == MatchKind::Group {
                     Outcome::GroupMatched
                 } else {
                     Outcome::Matched

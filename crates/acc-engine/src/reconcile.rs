@@ -142,7 +142,7 @@ fn compare_equal(left: &Normalized, right: &Normalized, tolerance: Decimal, days
     }
 }
 
-fn compare_diffs(
+pub(crate) fn compare_diffs(
     cfg: &ValidConfig,
     a: &DatasetView,
     b: &DatasetView,
@@ -167,7 +167,7 @@ fn compare_diffs(
     diffs
 }
 
-fn canonical_pair_key(
+pub(crate) fn canonical_pair_key(
     cfg: &ValidConfig,
     a: &DatasetView,
     b: &DatasetView,
