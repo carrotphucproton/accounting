@@ -87,6 +87,7 @@ Cập nhật: 2026-12-30.
   - `when` hỗ trợ mọi operator trừ `unique`; `unique` là assert theo cột, nhóm dòng trùng và phát 1 finding/nhóm; `regex` dùng crate `regex = "1"` đã được Hanzo duyệt, pattern giới hạn 512 byte.
   - `suggest(view, findings)` hiện đề xuất trim cho finding `Q-SPACE`/`u.assert` một ô (deterministic, không sửa dữ liệu, `bulk_acceptable=true`); conflict được đánh dấu nếu hai suggestion khác giá trị cho cùng ô; chưa có suggestion cho typo/NFC/date vì chưa đủ bằng chứng tin cậy.
   - Fuzz target `fuzz/fuzz_targets/rule_json.rs` parse JSON rule tùy ý; fuzz chưa chạy dài, mới compile qua workspace test.
+  - P2.3 fix: `unique` dùng key chuẩn hoá (Decimal/Money bỏ trailing zeros, Date/DateTime chuẩn); `ordered_rules` coi `depends_on` thiếu là `VAL-3004`; `ConditionDef` từ chối field không dùng theo từng operator; `suggest` dựng map RowId một lần.
 - Ingest (P1.5 fix):
   - Hidden rows/cols chỉ có cho OOXML; `.xls` không có và reader trả cảnh báo `ING-W001` (hidden) + `ING-W002` (styles).
   - `.xls` đọc bằng range calamine trong bộ nhớ, không streaming cell; `.xls` mã hoá CFB trả `ING-2003`.

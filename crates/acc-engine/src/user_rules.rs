@@ -1,5 +1,7 @@
 use crate::rules::FindingSink;
-use crate::rules::{Rule, RuleContext, RuleError, data_rows, finding, row_of, value_at};
+use crate::rules::{
+    Rule, RuleContext, RuleError, data_rows, finding, normalized_key, row_of, value_at,
+};
 use acc_model::{
     ColumnId, DatasetView, Normalized, RuleClass, RuleConfig, RuleId, RuleMeta, Severity, TableSpec,
 };
@@ -31,9 +33,8 @@ struct RuleDef {
     assert: ConditionDef,
 }
 
-#[derive(Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
-struct ConditionDef {
+#[derive(Deserialize)]
+struct RawConditionDef {
     column: String,
     op: String,
     #[serde(default)]
@@ -54,6 +55,67 @@ struct ConditionDef {
     to: Option<String>,
     #[serde(default)]
     columns: Option<Vec<String>>,
+}
+
+#[derive(Clone)]
+struct ConditionDef {
+    column: String,
+    op: String,
+    value: Option<Value>,
+    values: Option<Vec<Value>>,
+    cmp: Option<String>,
+    min: Option<usize>,
+    max: Option<usize>,
+    pattern: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
+    columns: Option<Vec<String>>,
+}
+
+impl<'de> Deserialize<'de> for ConditionDef {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        let Value::Object(map) = &value else {
+            return Err(serde::de::Error::custom("condition must be an object"));
+        };
+        let op = map
+            .get("op")
+            .and_then(Value::as_str)
+            .ok_or_else(|| serde::de::Error::custom("condition missing op"))?;
+        let allowed: &[&str] = match op {
+            "required" | "unique" => &["column", "op"],
+            "equals" => &["column", "op", "value"],
+            "compare" => &["column", "op", "value", "cmp"],
+            "in_set" => &["column", "op", "values"],
+            "length" => &["column", "op", "min", "max"],
+            "regex" => &["column", "op", "pattern"],
+            "date_between" => &["column", "op", "from", "to"],
+            "sum_equals" => &["column", "op", "value", "columns"],
+            _ => &["column", "op"],
+        };
+        for key in map.keys() {
+            if !allowed.contains(&key.as_str()) {
+                return Err(serde::de::Error::custom(format!(
+                    "field {key} is not allowed for operator {op}"
+                )));
+            }
+        }
+        let raw: RawConditionDef =
+            serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+        Ok(ConditionDef {
+            column: raw.column,
+            op: raw.op,
+            value: raw.value,
+            values: raw.values,
+            cmp: raw.cmp,
+            min: raw.min,
+            max: raw.max,
+            pattern: raw.pattern,
+            from: raw.from,
+            to: raw.to,
+            columns: raw.columns,
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -395,11 +457,11 @@ impl Rule for UserRule {
                 {
                     continue;
                 }
-                let key = match value_at(view, col_idx, row_idx) {
-                    Normalized::Missing => continue,
-                    Normalized::Text(s) | Normalized::Code(s) => s.to_string(),
-                    other => format!("{other:?}"),
-                };
+                let value = value_at(view, col_idx, row_idx);
+                if value == Normalized::Missing {
+                    continue;
+                }
+                let key = normalized_key(&value);
                 groups.entry(key).or_default().push(row_idx);
             }
             for (_, group) in groups {

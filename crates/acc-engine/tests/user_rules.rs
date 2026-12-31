@@ -190,3 +190,51 @@ fn suggestions_are_deterministic_and_never_mutate() {
     );
     assert!(suggestion.bulk_acceptable);
 }
+
+#[test]
+fn unique_normalizes_decimal_key() {
+    let cells = vec![ColumnData {
+        values: ColumnValues::Decimal(vec![
+            Some("1.5".parse().unwrap_or_default()),
+            Some("1.50".parse().unwrap_or_default()),
+        ]),
+        sparse: BTreeMap::new(),
+    }];
+    let view = view(
+        vec![col(1, LogicalType::Decimal, "amount")],
+        cells,
+        vec![RowClass::Data, RowClass::Data],
+    );
+    let set = parse_rule_set(
+        r#"{"rules":[{"id":"U-020","version":1,"severity":"error",
+        "assert":{"column":"amount","op":"unique"}}]}"#,
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    let report = inspect(&view, &set, &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        report
+            .findings
+            .iter()
+            .filter(|f| f.rule.0.as_ref() == "U-020")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn condition_rejects_unused_fields_per_operator() {
+    let bad = r#"{"rules":[{"id":"U-001","version":1,"severity":"error",
+        "assert":{"column":"a","op":"required","value":"x"}}]}"#;
+    assert!(parse_user_rules(bad).is_err());
+}
+
+#[test]
+fn missing_dependency_is_reported() {
+    let json = r#"{"rules":[{"id":"U-030","version":1,"severity":"error",
+        "depends_on":["U-999"],
+        "assert":{"column":"status","op":"required"}}]}"#;
+    let set = parse_rule_set(json).unwrap_or_else(|e| panic!("{e:?}"));
+    let view = two_columns(&["POSTED"], &["A1"]);
+    let result = inspect(&view, &set, &CancelToken::new());
+    assert_eq!(result.err().map(|e| e.code), Some("VAL-3004"));
+}

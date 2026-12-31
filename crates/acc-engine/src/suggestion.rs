@@ -2,27 +2,13 @@ use crate::rules::{column_index, row_of, value_at};
 use acc_model::{CellRef, DatasetView, Finding, Normalized, Sha256, Suggestion, SuggestionId};
 use std::collections::BTreeMap;
 
-fn row_index(view: &DatasetView, row_id: acc_model::RowId) -> Option<usize> {
+fn row_index_map(view: &DatasetView) -> BTreeMap<acc_model::RowId, usize> {
     view.dataset
         .row_classes
         .iter()
         .enumerate()
-        .find_map(|(idx, _)| (row_of(view, idx) == row_id).then_some(idx))
-}
-
-fn cell_ref(
-    view: &DatasetView,
-    column: &acc_model::ColumnId,
-    row_id: acc_model::RowId,
-) -> Option<CellRef> {
-    let col_idx = column_index(view, column)?;
-    let row_idx = row_index(view, row_id)?;
-    let c = view.dataset.columns.get(col_idx)?;
-    let r = row_of(view, row_idx);
-    Some(CellRef {
-        column: c.id,
-        row: r,
-    })
+        .map(|(idx, _)| (row_of(view, idx), idx))
+        .collect()
 }
 
 fn trimmed_proposal(value: &Normalized) -> Option<Normalized> {
@@ -61,6 +47,7 @@ fn suggestion_id(
 #[must_use]
 pub fn suggest(view: &DatasetView, findings: &[Finding]) -> Vec<Suggestion> {
     let mut suggestions = Vec::new();
+    let row_indexes = row_index_map(view);
     for finding in findings {
         if finding.cells.len() != 1 {
             continue;
@@ -71,7 +58,7 @@ pub fn suggest(view: &DatasetView, findings: &[Finding]) -> Vec<Suggestion> {
         let Some(col_idx) = column_index(view, &cell.column) else {
             continue;
         };
-        let Some(row_idx) = row_index(view, cell.row) else {
+        let Some(row_idx) = row_indexes.get(&cell.row).copied() else {
             continue;
         };
         let current = value_at(view, col_idx, row_idx);
@@ -85,9 +72,12 @@ pub fn suggest(view: &DatasetView, findings: &[Finding]) -> Vec<Suggestion> {
         if proposed == current {
             continue;
         }
-        let some_cell = cell_ref(view, &cell.column, cell.row);
-        let Some(some_cell) = some_cell else {
+        let Some(some_col) = view.dataset.columns.get(col_idx) else {
             continue;
+        };
+        let some_cell = CellRef {
+            column: some_col.id,
+            row: cell.row,
         };
         let rule_hint = finding.rule.0.to_string();
         let evidence = vec![format!("rule:{rule_hint}"), "deterministic:trim".into()];

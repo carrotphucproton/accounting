@@ -235,15 +235,16 @@ fn reason_tag(reason: &InvalidReason) -> &'static str {
     }
 }
 
-fn normalized_key(value: &Normalized) -> String {
+pub(crate) fn normalized_key(value: &Normalized) -> String {
     match value {
         Normalized::Missing => "".into(),
         Normalized::Text(s) | Normalized::Code(s) => format!("s:{s}"),
         Normalized::Integer(n) => format!("i:{n}"),
-        Normalized::Decimal(n) => format!("d:{n}"),
+        Normalized::Decimal(n) => format!("d:{}", n.normalize()),
         Normalized::Money { amount, currency } => {
             format!(
-                "m:{amount}:{}",
+                "m:{}:{}",
+                amount.normalize(),
                 currency.as_ref().map_or("", |c| c.0.as_ref())
             )
         }
@@ -865,9 +866,7 @@ fn ordered_rules(rule_set: &RuleSet) -> Result<Vec<&dyn Rule>, RuleError> {
         for rule in &remaining {
             let deps = &rule.meta().depends_on;
             if deps.iter().all(|dep| {
-                by_id
-                    .get(dep.0.as_ref())
-                    .is_none_or(|_| ordered.iter().any(|r| r.meta().id == *dep))
+                by_id.contains_key(dep.0.as_ref()) && ordered.iter().any(|r| r.meta().id == *dep)
             }) {
                 ready.push(*rule);
             }
