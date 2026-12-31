@@ -9,6 +9,7 @@ mod nfc_table;
 mod normalization;
 mod profile;
 mod proposal;
+mod reconcile;
 mod rules;
 mod suggestion;
 mod user_rules;
@@ -18,6 +19,7 @@ pub use config::{ValidConfig, propose_mapping, validate_config};
 pub use normalization::normalize;
 pub use profile::profile;
 pub use proposal::propose_table;
+pub use reconcile::reconcile;
 pub use rules::{
     BuiltinRule, FindingSink, Rule, RuleContext, RuleError, RuleSet, builtin_rules, inspect,
 };

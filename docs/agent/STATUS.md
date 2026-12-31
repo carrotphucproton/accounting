@@ -22,12 +22,13 @@ Cập nhật: 2026-12-30.
 | P3.1 | Naive reference reconciler test-only (O(n*m)) + hand cases T08/T09/T10 | xem commit P3.1 |
 | P3.2 | Mapping proposals and ReconConfig validation (T16) | xem commit P3.2 |
 | P3.3 | `validate_run` độc lập với engine + `RunResult`/`ValidationReport` + test mutated results | xem commit P3.3 |
+| P3.4 | `reconcile` exact/composite/normalized passes, guard key, contradiction, differential vs oracle | xem commit P3.4 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P3.4**: exact/composite passes.
+- **P3.5**: group matching, contradiction check.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -85,6 +86,12 @@ Cập nhật: 2026-12-30.
   - 15 built-in rule id theo architecture/07; `Q-SCHEMA-DIFF` trả `Skipped` vì chưa có bảng so sánh; `Q-TAXID-SHAPE` chỉ chạy khi cấu hình cột; `Q-ZERO-LOST-RISK` thấy sparse metadata (build_dataset ghi Number + number_format cho cột Code); `Q-DUP-KEY` ghép tuple nhiều cột và phát 1 finding/nhóm; `Q-CODE-ZERO` chỉ bắn khi có >=2 chuỗi khác nhau; `Q-OUTLIER-MAD` dùng ngưỡng xấp xỉ 3*MAD (chưa phải robust z-score đầy đủ); `Q-NAME-VARIANT` finding chưa có cell refs chi tiết.
   - `RuleConfig` hiện có rule/severity/columns/params; rule JSON declarative đầy đủ để P2.3.
   - `inspect` kiểm tra trùng id/thiếu phụ thuộc/chu trình `depends_on` (VAL-3003/VAL-3004), sắp topo trước priority/id; cancel được kiểm tra định kỳ mỗi 4096 dòng trong các vòng lặp row và trả `RES-6001`.
+- Reconciliation engine (P3.4):
+  - `reconcile(cfg,a,b,prior,cancel)` xử lý pass Exact/Composite/Normalized theo thứ tự, khóa row sau khi ghép, guard-key collision, contradiction pre-check giữa identity pass, compare tolerance, auto-confirm theo `ReconPass::auto_confirming`, prior rejection hash, cancel `RES-6001`; gọi `validate_run` trước khi trả.
+  - `RunResult` outcomes phủ mọi RowId; non-data rows -> Excluded; required missing/invalid -> Invalid; pair -> Matched/PendingReview/Conflict; unresolved -> Unmatched.
+  - Guard key hiện chuẩn hoá NFC/lowercase/bỏ dấu câu/bỏ leading zero trên text; chưa có Vietnamese tone-placement fold đầy đủ.
+  - Test T08, T09, T10, unique pair/conflict, composite tuple, differential 200 case so với oracle cho exact pass.
+  - Group pass và fuzzy chưa chạy (P3.5/P3.6); prior rejection mới so hash key+compare, chưa gồm source ref; chưa kiểm flags CodeUncertain/Precision.
 - Reconciliation validation (P3.3):
   - `acc-model::review` thêm `RunResult`, `RowOutcome`, `ValidationReport`, `ValidationViolation`, `InvariantId` I1-I10; `validate_run(cfg,a,b,r)` kiểm độc lập không dùng index của engine.
   - Đã kiểm: I1 outcome đủ/duy nhất theo RowId, I2 tổng outcome = số dòng, I3 sums cột numeric compare theo outcome + báo unparseable, I4 mỗi row tối đa một group, I5 auto-confirm pair/one-to-one, unknown pass, pass không được auto-confirm, compare value; I6 auto group không diffs; I7 group 1:N; I8 Ambiguous/Potential không nằm trong auto group.

@@ -376,3 +376,8 @@ impl ValidationReport {
         self.violations.is_empty()
     }
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rejection {
+    pub key_hash: Sha256,
+}
