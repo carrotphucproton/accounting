@@ -69,3 +69,4 @@ Chỉ ghi các quyết định tự chủ không ảnh hưởng kết quả nghi
 | 2026-12-30 | P2.3 | User rule JSON phải có dạng `{ "rules": [...] }`, `id` bắt đầu `U-`, version ≥ 1; operator đóng, unknown fields bị từ chối | Đúng architecture/07, fuzz an toàn, không script/SQL |
 | 2026-12-30 | P2.3 | `suggest` chỉ sinh đề xuất trim deterministic cho finding Q-SPACE/u.assert một ô; typo/NFC/date để sau | Không gợi ý khi chưa đủ bằng chứng; suggestion không mutate dữ liệu |
 | 2026-12-30 | P2.3 fix | `unique` so sánh bằng key chuẩn hoá; `depends_on` trỏ rule không tồn tại trả `VAL-3004`; field condition không hợp lệ theo operator bị từ chối; `suggest` dùng map RowId dựng một lần | Tránh trùng giả do scale Decimal, phát hiện phụ thuộc thiếu và tránh O(n*m) |
+| 2026-12-30 | P3.1 | Oracle reconciler test-only đặt ở `acc-engine/tests/common/reference.rs`, O(n*m), độc lập với engine production | P3.4 dùng differential; không có code production nào import oracle |
