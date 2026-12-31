@@ -1,6 +1,6 @@
 # STATUS
 
-Cập nhật: 2026-12-30.
+Cập nhật: 2026-12-31.
 
 ## Đã xong
 | Task | Nội dung | Commit |
@@ -29,12 +29,13 @@ Cập nhật: 2026-12-30.
 | P3.7 | Golden gate synthetic zero false auto + perf reconcile 20k debug | xem commit P3.7 |
 | P4.1 | Patch engine apply/inverse, SetCell/Exclude/Restore, hash preconditions, T19 | xem commit P4.1 |
 | P4.2 | Decision transitions, exclusivity, review API, T26 rejection persistence | xem commit P4.2 |
+| P5.1 | Export plan, xlsx writer an toàn (T22), giới hạn ô/15 chữ số | xem commit P5.1 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P5.1**: export plan and writer.
+- **P5.2**: verification, atomic publish, project backup (online DB backup + zipped sources/).
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -107,6 +108,10 @@ Cập nhật: 2026-12-30.
   - Hỗ trợ Decimal cột có currency và Money column với `RawValue::Number`/`Text`; hash inverse lấy từ giá trị thực sau khi set.
   - `set_value` xử lý `Normalized::Missing` và `Invalid(MissingValue)` cho mọi ColumnValues bằng cách xoá slot (None); test apply/undo ô rỗng cho Text/Code/Decimal/Date/DateTime/Bool.
   - Giới hạn: chưa check rule version, chưa lưu PatchSet/audit/redo stack vào store; row exclusion dùng RowClass::Excluded nên reconcile coi là excluded.
+- Export (P5.1):
+  - `acc-export` định nghĩa `ExportData`/`ExportSheet`/`ExportColumn`/`ExportOptions`/`ExportPlan`/`Destination`/`ExportManifest`; `plan()` kiểm sheet rỗng/trùng tên, số cột dòng, độ dài text tối đa 32.767 ký tự (EXP-7003 báo tọa độ, không chứa giá trị).
+  - `write_verified()` ghi xlsx bằng `rust_xlsxwriter`, mọi Text/Code dùng `write_string` nên chuỗi bắt đầu `=` vẫn là chuỗi (T22); Number/Decimal/Money ≤15 chữ số có nghĩa ghi number cell, >15 chữ số ghi text và ghi vào `plan.losses` để người dùng xác nhận; Date/DateTime ghi text ISO; Missing ghi ô trống.
+  - Chưa đóng gói sheet >1.048.575 dòng (hiện trả EXP-7003); chưa reread bằng calamine, chưa so digest/manifest sau khi ghi, chưa atomic rename, chưa backup project/sources (P5.2).
 - Reconciliation golden/perf (P3.7):
   - `tests/golden_gate.rs` kiểm zero false auto-confirmed với đúng dataset input từng case: kiểm group 1:1/1:N, pass/group autoConfirm, diffs rỗng, pass key + guard key duy nhất 1:1, compare field present/equal tolerance, outcomes khớp Matched/GroupMatched.
   - Case curated: duplicate key, unique pair, guard collision X-1/X1, composite key trùng một phần, identity pass thứ hai lệch -> PendingReview, group sum lệch -> Conflict, group shared field lệch -> Conflict, fuzzy chỉ Potential.
