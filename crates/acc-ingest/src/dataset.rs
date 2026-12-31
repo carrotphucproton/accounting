@@ -254,6 +254,7 @@ pub fn build_dataset(
             RowClass::Data => accounting.data += 1,
             RowClass::Blank => accounting.blank += 1,
             RowClass::TotalRow => accounting.total_row += 1,
+            RowClass::Excluded => {}
         }
         source_rows.push(*row);
         row_classes.push(class);

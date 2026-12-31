@@ -27,12 +27,13 @@ Cập nhật: 2026-12-30.
 | P3.5b | `cross_check` DoubleClaim, `apply_cross_check`, `validate_run_group` I11 (T27) | xem commit P3.5b |
 | P3.6 | Fuzzy candidates (blocking, score, top-K, Potential, never confirms) | xem commit P3.6 |
 | P3.7 | Golden gate synthetic zero false auto + perf reconcile 20k debug | xem commit P3.7 |
+| P4.1 | Patch engine apply/inverse, SetCell/Exclude/Restore, hash preconditions, T19 | xem commit P4.1 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P4.1**: patch engine.
+- **P4.2**: decisions and review API.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -90,6 +91,11 @@ Cập nhật: 2026-12-30.
   - 15 built-in rule id theo architecture/07; `Q-SCHEMA-DIFF` trả `Skipped` vì chưa có bảng so sánh; `Q-TAXID-SHAPE` chỉ chạy khi cấu hình cột; `Q-ZERO-LOST-RISK` thấy sparse metadata (build_dataset ghi Number + number_format cho cột Code); `Q-DUP-KEY` ghép tuple nhiều cột và phát 1 finding/nhóm; `Q-CODE-ZERO` chỉ bắn khi có >=2 chuỗi khác nhau; `Q-OUTLIER-MAD` dùng ngưỡng xấp xỉ 3*MAD (chưa phải robust z-score đầy đủ); `Q-NAME-VARIANT` finding chưa có cell refs chi tiết.
   - `RuleConfig` hiện có rule/severity/columns/params; rule JSON declarative đầy đủ để P2.3.
   - `inspect` kiểm tra trùng id/thiếu phụ thuộc/chu trình `depends_on` (VAL-3003/VAL-3004), sắp topo trước priority/id; cancel được kiểm tra định kỳ mỗi 4096 dòng trong các vòng lặp row và trả `RES-6001`.
+- Patch engine (P4.1):
+  - `acc-model::patch`: `PatchSetId`, `PatchKind`, `PatchOp` (SetCell/ExcludeRow/RestoreRow), `PatchSet`, `AppliedPatch`; thêm `RowClass::Excluded`.
+  - `apply_patch` all-or-nothing trên clone view, kiểm dataset id, cell/row hash precondition (`PAT-4001`), normalize new value theo cột, trả inverse ops và revision+1, hash before/after; `cell_hash`/`row_hash`/`dataset_hash` deterministic trên normalized value + row class.
+  - Test T19 apply/undo/redo hash trở lại chính xác, stale hash bị từ chối, all-ops-none, Exclude/Restore round-trip.
+  - Giới hạn: inverse text giữ byte-exact; numeric/date inverse đi qua normalized nên raw có thể khác representation ban đầu; chưa check rule version, chưa lưu PatchSet/audit/redo stack vào store; row exclusion dùng RowClass::Excluded nên reconcile coi là excluded.
 - Reconciliation golden/perf (P3.7):
   - `tests/golden_gate.rs` kiểm zero false auto-confirmed với đúng dataset input từng case: kiểm group 1:1/1:N, pass/group autoConfirm, diffs rỗng, pass key + guard key duy nhất 1:1, compare field present/equal tolerance, outcomes khớp Matched/GroupMatched.
   - Case curated: duplicate key, unique pair, guard collision X-1/X1, composite key trùng một phần, identity pass thứ hai lệch -> PendingReview, group sum lệch -> Conflict, group shared field lệch -> Conflict, fuzzy chỉ Potential.

@@ -152,6 +152,7 @@ pub enum RowClass {
     Title,
     Blank,
     TotalRow,
+    Excluded,
 }
 
 impl RowClass {
@@ -163,6 +164,7 @@ impl RowClass {
             Self::Title => "title",
             Self::Blank => "blank",
             Self::TotalRow => "total_row",
+            Self::Excluded => "excluded",
         }
     }
 
@@ -174,6 +176,7 @@ impl RowClass {
             "title" => Some(Self::Title),
             "blank" => Some(Self::Blank),
             "total_row" => Some(Self::TotalRow),
+            "excluded" => Some(Self::Excluded),
             _ => None,
         }
     }

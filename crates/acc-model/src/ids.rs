@@ -44,6 +44,7 @@ impl TaskId {
 uuid_id!(GroupId);
 uuid_id!(RuleSetId);
 uuid_id!(QualityRunId);
+uuid_id!(PatchSetId);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
