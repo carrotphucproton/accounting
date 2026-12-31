@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod audit;
+mod backup;
 mod chunks;
 mod dataset_store;
 mod error;
@@ -12,6 +13,7 @@ mod store;
 
 pub use acc_model::AuditEvent;
 pub use audit::AuditRecord;
+pub use backup::{BackupManifest, backup_project, restore_project};
 pub use error::StoreError;
 pub use migrate::LATEST_SCHEMA_VERSION;
 pub use store::{AuditEntry, ProjectStore, TaskRow, Tx};

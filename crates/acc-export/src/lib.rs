@@ -1,18 +1,21 @@
 //! Export planning and verified xlsx writing.
 //!
 //! Public contracts are described in `MODULE_CONTRACTS.md`. This crate only
-//! depends on `acc-model`; verification re-reads the workbook with calamine in
-//! P5.2.
+//! depends on `acc-model`; verification re-reads the workbook with calamine.
 
 #![forbid(unsafe_code)]
 
 mod error;
 
-use acc_model::{CancelToken, Normalized};
+use acc_model::{CancelToken, Normalized, Sha256, Sha256Hasher};
+use calamine::{Data, Reader, open_workbook_auto};
 use rust_decimal::Decimal;
 use rust_xlsxwriter::{Workbook, Worksheet};
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use error::ExportError;
 
@@ -23,6 +26,9 @@ pub const EXP_7004: &str = "EXP-7004";
 
 const MAX_CELL_TEXT: usize = 32_767;
 const MAX_DATA_ROWS: usize = 1_048_575;
+const INVALID_MARKER: &str = "[invalid]";
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExportColumn {
@@ -44,6 +50,10 @@ pub struct ExportData {
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct ExportOptions {
     pub included_scope: Option<String>,
+    pub data_revision: Option<u64>,
+    pub decision_seq: Option<u64>,
+    pub protected_paths: Vec<PathBuf>,
+    pub protected_hashes: Vec<Sha256>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -57,6 +67,11 @@ pub struct PlannedSheet {
 pub struct ExportPlan {
     pub sheets: Vec<PlannedSheet>,
     pub losses: Vec<String>,
+    pub data_revision: Option<u64>,
+    pub decision_seq: Option<u64>,
+    pub protected_paths: Vec<PathBuf>,
+    pub protected_hashes: Vec<Sha256>,
+    binding: Sha256,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,6 +91,7 @@ pub struct SheetManifest {
     pub name: String,
     pub rows: u64,
     pub columns: u64,
+    pub digest: Sha256,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,37 +99,27 @@ pub struct ExportManifest {
     pub path: PathBuf,
     pub sheets: Vec<SheetManifest>,
     pub losses: Vec<String>,
+    pub file_hash: Sha256,
 }
 
 /// Build and validate an export plan from typed data.
 ///
 /// Text over the Excel cell limit fails with `EXP-7003` and names the cell
-/// coordinates without including the cell value.
-pub fn plan(data: &ExportData, _opts: &ExportOptions) -> Result<ExportPlan, ExportError> {
+/// coordinates without including the cell value. Sheets above the Excel row
+/// limit are split into deterministic numbered sheets.
+pub fn plan(data: &ExportData, opts: &ExportOptions) -> Result<ExportPlan, ExportError> {
     if data.sheets.is_empty() {
         return Err(ExportError::new(EXP_7003, "export has no sheets"));
     }
     let mut seen = BTreeSet::new();
-    let mut sheets = Vec::with_capacity(data.sheets.len());
+    let mut sheets = Vec::new();
     let mut losses = Vec::new();
     for sheet in &data.sheets {
         validate_sheet_name(&sheet.name)?;
-        if !seen.insert(sheet.name.to_lowercase()) {
-            return Err(ExportError::new(
-                EXP_7003,
-                format!("duplicate sheet name: {}", sheet.name),
-            ));
-        }
         if sheet.columns.is_empty() {
             return Err(ExportError::new(
                 EXP_7003,
                 format!("sheet {} has no columns", sheet.name),
-            ));
-        }
-        if sheet.rows.len() > MAX_DATA_ROWS {
-            return Err(ExportError::new(
-                EXP_7003,
-                format!("sheet {} exceeds row limit", sheet.name),
             ));
         }
         let headers = sheet
@@ -124,46 +130,190 @@ pub fn plan(data: &ExportData, _opts: &ExportOptions) -> Result<ExportPlan, Expo
         for (column_index, header) in headers.iter().enumerate() {
             check_text(&sheet.name, 0, column_index, header)?;
         }
-        for (row_index, row) in sheet.rows.iter().enumerate() {
-            if row.len() != sheet.columns.len() {
+        let chunks = if sheet.rows.is_empty() {
+            vec![sheet.rows.as_slice()]
+        } else {
+            sheet.rows.chunks(MAX_DATA_ROWS).collect::<Vec<_>>()
+        };
+        for (part_index, chunk) in chunks.into_iter().enumerate() {
+            let planned_name = if part_index == 0 {
+                sheet.name.clone()
+            } else {
+                split_sheet_name(&sheet.name, part_index + 1)
+            };
+            validate_sheet_name(&planned_name)?;
+            if !seen.insert(planned_name.to_lowercase()) {
                 return Err(ExportError::new(
                     EXP_7003,
-                    format!(
-                        "sheet {} row {} has {} cells, expected {}",
-                        sheet.name,
-                        row_index + 1,
-                        row.len(),
-                        sheet.columns.len()
-                    ),
+                    format!("duplicate sheet name: {planned_name}"),
                 ));
             }
-            for (column_index, cell) in row.iter().enumerate() {
-                check_cell(&sheet.name, row_index + 1, column_index, cell)?;
-                if number_exceeds_text_fidelity(cell) {
-                    losses.push(format!(
-                        "{}!R{}C{} kept as text to preserve precision",
-                        sheet.name,
-                        row_index + 2,
-                        column_index + 1
+            for (row_index, row) in chunk.iter().enumerate() {
+                if row.len() != sheet.columns.len() {
+                    return Err(ExportError::new(
+                        EXP_7003,
+                        format!(
+                            "sheet {} row {} has {} cells, expected {}",
+                            planned_name,
+                            row_index + 1,
+                            row.len(),
+                            sheet.columns.len()
+                        ),
                     ));
                 }
-                if matches!(cell, Normalized::Invalid(_)) {
-                    losses.push(format!(
-                        "{}!R{}C{} invalid value exported as text marker",
-                        sheet.name,
-                        row_index + 2,
-                        column_index + 1
-                    ));
+                for (column_index, cell) in row.iter().enumerate() {
+                    check_cell(&planned_name, row_index + 1, column_index, cell)?;
+                    if number_exceeds_text_fidelity(cell) {
+                        losses.push(format!(
+                            "{}!R{}C{} kept as text to preserve precision",
+                            planned_name,
+                            row_index + 2,
+                            column_index + 1
+                        ));
+                    }
+                    if matches!(cell, Normalized::Invalid(_)) {
+                        losses.push(format!(
+                            "{}!R{}C{} invalid value exported as text marker",
+                            planned_name,
+                            row_index + 2,
+                            column_index + 1
+                        ));
+                    }
                 }
             }
+            sheets.push(PlannedSheet {
+                name: planned_name,
+                headers: headers.clone(),
+                rows: chunk.to_vec(),
+            });
         }
-        sheets.push(PlannedSheet {
-            name: sheet.name.clone(),
-            headers,
-            rows: sheet.rows.clone(),
-        });
     }
-    Ok(ExportPlan { sheets, losses })
+    let binding = data_binding(data, opts);
+    Ok(ExportPlan {
+        sheets,
+        losses,
+        data_revision: opts.data_revision,
+        decision_seq: opts.decision_seq,
+        protected_paths: opts.protected_paths.clone(),
+        protected_hashes: opts.protected_hashes.clone(),
+        binding,
+    })
+}
+
+/// Re-check that a previously produced plan still matches the current data and
+/// revision/decision binding. Callers use this before starting an export.
+pub fn check_plan_current(
+    plan: &ExportPlan,
+    data: &ExportData,
+    opts: &ExportOptions,
+) -> Result<(), ExportError> {
+    if plan.binding != data_binding(data, opts)
+        || plan.data_revision != opts.data_revision
+        || plan.decision_seq != opts.decision_seq
+    {
+        return Err(ExportError::new(
+            EXP_7004,
+            "export plan is stale; data or decisions changed",
+        ));
+    }
+    Ok(())
+}
+
+fn data_binding(data: &ExportData, opts: &ExportOptions) -> Sha256 {
+    let mut buf = Vec::new();
+    push_field(&mut buf, b"export-plan-v1");
+    push_opt_u64(&mut buf, opts.data_revision);
+    push_opt_u64(&mut buf, opts.decision_seq);
+    if let Some(scope) = &opts.included_scope {
+        push_field(&mut buf, scope.as_bytes());
+    } else {
+        push_field(&mut buf, b"");
+    }
+    push_usize(&mut buf, data.sheets.len());
+    for sheet in &data.sheets {
+        push_field(&mut buf, sheet.name.as_bytes());
+        push_usize(&mut buf, sheet.columns.len());
+        for column in &sheet.columns {
+            push_field(&mut buf, column.header.as_bytes());
+        }
+        push_usize(&mut buf, sheet.rows.len());
+        for row in &sheet.rows {
+            push_usize(&mut buf, row.len());
+            for cell in row {
+                push_cell(&mut buf, cell);
+            }
+        }
+    }
+    Sha256::digest(&buf)
+}
+
+fn push_usize(buf: &mut Vec<u8>, value: usize) {
+    buf.extend_from_slice(value.to_string().as_bytes());
+    buf.push(b';');
+}
+
+fn push_opt_u64(buf: &mut Vec<u8>, value: Option<u64>) {
+    match value {
+        Some(value) => buf.extend_from_slice(format!("{value}").as_bytes()),
+        None => buf.push(b'-'),
+    }
+    buf.push(b';');
+}
+
+fn push_field(buf: &mut Vec<u8>, value: &[u8]) {
+    buf.extend_from_slice(value.len().to_string().as_bytes());
+    buf.push(b':');
+    buf.extend_from_slice(value);
+    buf.push(b';');
+}
+
+fn push_cell(buf: &mut Vec<u8>, cell: &Normalized) {
+    match cell {
+        Normalized::Missing => push_field(buf, b"missing"),
+        Normalized::Text(text) => {
+            buf.push(b'T');
+            push_field(buf, text.as_bytes());
+        }
+        Normalized::Code(text) => {
+            buf.push(b'C');
+            push_field(buf, text.as_bytes());
+        }
+        Normalized::Integer(value) => push_field(buf, value.to_string().as_bytes()),
+        Normalized::Decimal(value) => push_field(buf, value.normalize().to_string().as_bytes()),
+        Normalized::Money { amount, currency } => {
+            if let Some(currency) = currency {
+                buf.push(b'M');
+                push_field(buf, currency.0.as_bytes());
+            } else {
+                buf.push(b'm');
+            }
+            push_field(buf, amount.normalize().to_string().as_bytes());
+        }
+        Normalized::Date(value) => push_field(buf, value.to_string().as_bytes()),
+        Normalized::DateTime(value) => push_field(buf, value.to_string().as_bytes()),
+        Normalized::Bool(value) => buf.push(if *value { b'1' } else { b'0' }),
+        Normalized::Invalid(reason) => {
+            push_field(buf, format!("invalid:{reason:?}").as_bytes());
+        }
+    }
+}
+
+fn split_sheet_name(base: &str, part: usize) -> String {
+    let suffix = format!(" ({part})");
+    let suffix_units = utf16_len(&suffix);
+    let limit = 31usize.saturating_sub(suffix_units);
+    let mut out = String::new();
+    let mut units = 0;
+    for ch in base.chars() {
+        let width = ch.len_utf16();
+        if units + width > limit {
+            break;
+        }
+        out.push(ch);
+        units += width;
+    }
+    out.push_str(&suffix);
+    out
 }
 
 fn validate_sheet_name(name: &str) -> Result<(), ExportError> {
@@ -252,18 +402,110 @@ fn number_exceeds_text_fidelity(cell: &Normalized) -> bool {
 
 /// Write a validated plan to a destination and return its manifest.
 ///
-/// All text and code values are written with `write_string`, so strings
-/// beginning with `=` remain strings rather than formulas.
+/// The file is written to a temporary sibling, reopened and verified with
+/// calamine, then atomically renamed. On any failure the temporary file is
+/// removed and the destination either does not exist or is unchanged.
 pub fn write_verified(
     plan: &ExportPlan,
     dest: &Destination,
     cancel: &CancelToken,
 ) -> Result<ExportManifest, ExportError> {
+    ensure_destination_allowed(plan, dest)?;
     if cancel.is_cancelled() {
         return Err(ExportError::new(EXP_7001, "export cancelled"));
     }
+    if let Some(parent) = dest.path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| ExportError::new(EXP_7001, e.to_string()))?;
+    }
+    let temp_path = temp_path_for(&dest.path)?;
+    let write_result = write_workbook_file(plan, &temp_path, cancel);
+    if let Err(err) = write_result {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(err);
+    }
+    let sheet_manifests = match verify_workbook(&temp_path, plan) {
+        Ok(manifests) => manifests,
+        Err(err) => {
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(err);
+        }
+    };
+    let file_hash = match file_sha256(&temp_path) {
+        Ok(hash) => hash,
+        Err(err) => {
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(err);
+        }
+    };
+    if let Err(err) = std::fs::rename(&temp_path, &dest.path) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(ExportError::new(EXP_7001, err.to_string()));
+    }
+    Ok(ExportManifest {
+        path: dest.path.clone(),
+        sheets: sheet_manifests,
+        losses: plan.losses.clone(),
+        file_hash,
+    })
+}
+
+fn ensure_destination_allowed(plan: &ExportPlan, dest: &Destination) -> Result<(), ExportError> {
+    let dest_path = normalize_path(&dest.path);
+    for protected in &plan.protected_paths {
+        if normalize_path(protected) == dest_path {
+            return Err(ExportError::new(
+                EXP_7001,
+                "destination is a protected source file",
+            ));
+        }
+    }
+    if dest.path.exists()
+        && let Ok(hash) = file_sha256(&dest.path)
+        && plan.protected_hashes.contains(&hash)
+    {
+        return Err(ExportError::new(
+            EXP_7001,
+            "destination matches a protected source hash",
+        ));
+    }
+    Ok(())
+}
+
+fn normalize_path(path: &Path) -> PathBuf {
+    if let Ok(canonical) = std::fs::canonicalize(path) {
+        return canonical;
+    }
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|dir| dir.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
+    };
+    if let (Some(parent), Some(name)) = (absolute.parent(), absolute.file_name())
+        && let Ok(parent) = std::fs::canonicalize(parent)
+    {
+        return parent.join(name);
+    }
+    absolute
+}
+
+fn temp_path_for(dest: &Path) -> Result<PathBuf, ExportError> {
+    let name = dest
+        .file_name()
+        .and_then(|value| value.to_str())
+        .ok_or_else(|| ExportError::new(EXP_7001, "destination has no file name"))?;
+    let count = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let temp_name = format!(".{name}.{}.{count}.tmp.xlsx", std::process::id());
+    Ok(dest.with_file_name(temp_name))
+}
+
+fn write_workbook_file(
+    plan: &ExportPlan,
+    path: &Path,
+    cancel: &CancelToken,
+) -> Result<(), ExportError> {
     let mut workbook = Workbook::new();
-    let mut sheet_manifests = Vec::with_capacity(plan.sheets.len());
     for planned in &plan.sheets {
         if cancel.is_cancelled() {
             return Err(ExportError::new(EXP_7001, "export cancelled"));
@@ -287,24 +529,215 @@ pub fn write_verified(
                 .map_err(|_| ExportError::new(EXP_7003, "row limit exceeded"))?;
             write_row(worksheet, row_number, row)?;
         }
-        let rows = u64::try_from(planned.rows.len() + 1)
-            .map_err(|_| ExportError::new(EXP_7003, "row count overflow"))?;
+    }
+    workbook
+        .save(path)
+        .map_err(|e| ExportError::new(EXP_7001, e.to_string()))
+}
+
+fn verify_workbook(path: &Path, plan: &ExportPlan) -> Result<Vec<SheetManifest>, ExportError> {
+    let mut workbook = open_workbook_auto(path)
+        .map_err(|e| ExportError::new(EXP_7002, format!("reopen failed: {e}")))?;
+    let names = workbook.sheet_names();
+    let expected_names = plan
+        .sheets
+        .iter()
+        .map(|sheet| sheet.name.clone())
+        .collect::<Vec<_>>();
+    if names != expected_names {
+        return Err(ExportError::new(EXP_7002, "sheet list differs from plan"));
+    }
+    let mut manifests = Vec::with_capacity(plan.sheets.len());
+    for planned in &plan.sheets {
+        let range = workbook
+            .worksheet_range(&planned.name)
+            .map_err(|e| ExportError::new(EXP_7002, format!("read sheet failed: {e}")))?;
+        let rows = range.rows().collect::<Vec<_>>();
+        let expected_rows = planned.rows.len() + 1;
+        if rows.len() != expected_rows {
+            return Err(ExportError::new(
+                EXP_7002,
+                format!(
+                    "sheet {} row count differs: got {}, expected {expected_rows}",
+                    planned.name,
+                    rows.len()
+                ),
+            ));
+        }
+        let header_row = rows
+            .first()
+            .ok_or_else(|| ExportError::new(EXP_7002, "header row missing"))?;
+        for (column_index, header) in planned.headers.iter().enumerate() {
+            let actual = header_row.get(column_index);
+            if !matches!(actual, Some(Data::String(value)) if value == header) {
+                return Err(ExportError::new(
+                    EXP_7002,
+                    format!(
+                        "sheet {} header column {} differs",
+                        planned.name,
+                        column_index + 1
+                    ),
+                ));
+            }
+        }
+        let mut hasher = Sha256Hasher::new();
+        hasher.update(b"header;");
+        for header in &planned.headers {
+            update_string_hash(&mut hasher, header);
+        }
+        for (row_index, expected) in planned.rows.iter().enumerate() {
+            let actual_row = rows
+                .get(row_index + 1)
+                .ok_or_else(|| ExportError::new(EXP_7002, "data row missing after reopen"))?;
+            hasher.update(b"row;");
+            for (column_index, cell) in expected.iter().enumerate() {
+                let actual = actual_row.get(column_index);
+                if !cell_matches(cell, actual) {
+                    return Err(ExportError::new(
+                        EXP_7002,
+                        format!(
+                            "sheet {} row {} column {} differs after reopen",
+                            planned.name,
+                            row_index + 2,
+                            column_index + 1
+                        ),
+                    ));
+                }
+                update_data_hash(&mut hasher, actual);
+            }
+        }
+        let rows = u64::try_from(expected_rows)
+            .map_err(|_| ExportError::new(EXP_7002, "row count overflow"))?;
         let columns = u64::try_from(planned.headers.len())
-            .map_err(|_| ExportError::new(EXP_7003, "column count overflow"))?;
-        sheet_manifests.push(SheetManifest {
+            .map_err(|_| ExportError::new(EXP_7002, "column count overflow"))?;
+        manifests.push(SheetManifest {
             name: planned.name.clone(),
             rows,
             columns,
+            digest: hasher.finish(),
         });
     }
-    workbook
-        .save(&dest.path)
-        .map_err(|e| ExportError::new(EXP_7001, e.to_string()))?;
-    Ok(ExportManifest {
-        path: dest.path.clone(),
-        sheets: sheet_manifests,
-        losses: plan.losses.clone(),
-    })
+    Ok(manifests)
+}
+
+fn update_string_hash(hasher: &mut Sha256Hasher, value: &str) {
+    hasher.update(value.len().to_string().as_bytes());
+    hasher.update(b":");
+    hasher.update(value.as_bytes());
+    hasher.update(b";");
+}
+
+fn update_data_hash(hasher: &mut Sha256Hasher, actual: Option<&Data>) {
+    match actual {
+        None | Some(Data::Empty) => hasher.update(b"E;"),
+        Some(Data::String(value)) => {
+            hasher.update(b"S;");
+            update_string_hash(hasher, value);
+        }
+        Some(Data::Float(value)) => {
+            hasher.update(b"N;");
+            hasher.update(&value.to_bits().to_le_bytes());
+        }
+        Some(Data::Int(value)) => {
+            hasher.update(b"I;");
+            hasher.update(&value.to_le_bytes());
+        }
+        Some(Data::Bool(value)) => {
+            hasher.update(b"B;");
+            hasher.update(&[u8::from(*value)]);
+        }
+        Some(Data::DateTime(value)) => {
+            hasher.update(b"D;");
+            hasher.update(value.as_f64().to_bits().to_le_bytes().as_slice());
+        }
+        Some(Data::DateTimeIso(value)) => {
+            hasher.update(b"T;");
+            update_string_hash(hasher, value);
+        }
+        Some(Data::DurationIso(value)) => {
+            hasher.update(b"U;");
+            update_string_hash(hasher, value);
+        }
+        Some(Data::Error(value)) => {
+            hasher.update(b"X;");
+            update_string_hash(hasher, &format!("{value:?}"));
+        }
+    }
+}
+
+fn cell_matches(expected: &Normalized, actual: Option<&Data>) -> bool {
+    match expected {
+        Normalized::Missing => matches!(actual, None | Some(Data::Empty)),
+        Normalized::Text(text) | Normalized::Code(text) => {
+            matches!(actual, Some(Data::String(value)) if value.as_str() == text.as_ref())
+        }
+        Normalized::Bool(value) => matches!(actual, Some(Data::Bool(actual)) if actual == value),
+        Normalized::Integer(value) => {
+            if integer_significant_digits(*value) <= 15 {
+                value
+                    .to_string()
+                    .parse::<f64>()
+                    .is_ok_and(|number| numeric_matches(actual, number))
+            } else {
+                matches!(actual, Some(Data::String(text)) if text.as_str() == value.to_string())
+            }
+        }
+        Normalized::Decimal(value) => decimal_matches(value, actual),
+        Normalized::Money { amount, .. } => decimal_matches(amount, actual),
+        Normalized::Date(value) => {
+            matches!(actual, Some(Data::String(text)) if text.as_str() == value.to_string())
+        }
+        Normalized::DateTime(value) => {
+            matches!(actual, Some(Data::String(text)) if text.as_str() == value.to_string())
+        }
+        Normalized::Invalid(_) => {
+            matches!(actual, Some(Data::String(text)) if text.as_str() == INVALID_MARKER)
+        }
+    }
+}
+
+fn decimal_matches(value: &Decimal, actual: Option<&Data>) -> bool {
+    if decimal_significant_digits(value) <= 15 {
+        value
+            .to_string()
+            .parse::<f64>()
+            .is_ok_and(|number| numeric_matches(actual, number))
+    } else {
+        matches!(
+            actual,
+            Some(Data::String(text)) if text.as_str() == value.normalize().to_string()
+        )
+    }
+}
+
+fn numeric_matches(actual: Option<&Data>, expected: f64) -> bool {
+    match actual {
+        Some(Data::Float(value)) => value.to_bits() == expected.to_bits(),
+        Some(Data::Int(value)) => value
+            .to_string()
+            .parse::<f64>()
+            .is_ok_and(|number| number.to_bits() == expected.to_bits()),
+        _ => false,
+    }
+}
+
+fn file_sha256(path: &Path) -> Result<Sha256, ExportError> {
+    let mut file = File::open(path).map_err(|e| ExportError::new(EXP_7001, e.to_string()))?;
+    let mut hasher = Sha256Hasher::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|e| ExportError::new(EXP_7001, e.to_string()))?;
+        if read == 0 {
+            break;
+        }
+        let chunk = buffer
+            .get(..read)
+            .ok_or_else(|| ExportError::new(EXP_7001, "short read buffer"))?;
+        hasher.update(chunk);
+    }
+    Ok(hasher.finish())
 }
 
 fn write_row(
@@ -360,7 +793,7 @@ fn write_row(
             }
             Normalized::Invalid(_) => {
                 worksheet
-                    .write_string(row_number, column, "[invalid]")
+                    .write_string(row_number, column, INVALID_MARKER)
                     .map_err(|e| ExportError::new(EXP_7001, e.to_string()))?;
             }
         }

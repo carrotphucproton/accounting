@@ -129,6 +129,10 @@ impl ProjectStore {
         &self.path
     }
 
+    pub(crate) fn connection(&self) -> &Connection {
+        &self.conn
+    }
+
     #[must_use]
     pub fn is_read_only(&self) -> bool {
         self.read_only

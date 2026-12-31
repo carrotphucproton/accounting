@@ -204,3 +204,139 @@ fn sheet_names_follow_excel_rules_case_insensitively() {
     let err = err.unwrap_or_else(|| panic!("expected duplicate sheet error"));
     assert_eq!(err.code, EXP_7003);
 }
+
+#[test]
+fn t21_export_then_reread_manifest_matches() {
+    let plan = sample_plan(vec![vec![
+        Normalized::Text("A".into()),
+        Normalized::Decimal(
+            rust_decimal::Decimal::from_str("12.5").unwrap_or_else(|e| panic!("decimal: {e}")),
+        ),
+        Normalized::Text("ok".into()),
+    ]]);
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("tempdir: {e}"));
+    let path = dir.path().join("out.xlsx");
+    let manifest = write_verified(&plan, &Destination::new(&path), &CancelToken::new())
+        .unwrap_or_else(|e| panic!("write failed: {e}"));
+    let reread = verify_workbook(&path, &plan).unwrap_or_else(|e| panic!("verify failed: {e}"));
+    assert_eq!(manifest.sheets, reread);
+    assert_eq!(manifest.sheets.len(), 1);
+    assert_eq!(manifest.sheets.first().map(|s| s.rows), Some(2));
+}
+
+#[test]
+fn t28_stale_plan_is_rejected_after_data_changes() {
+    let data = ExportData {
+        sheets: vec![ExportSheet {
+            name: "Matched".into(),
+            columns: vec![ExportColumn {
+                header: "Note".into(),
+            }],
+            rows: vec![vec![Normalized::Text("before".into())]],
+        }],
+    };
+    let opts = ExportOptions {
+        data_revision: Some(1),
+        ..ExportOptions::default()
+    };
+    let plan = plan(&data, &opts).unwrap_or_else(|e| panic!("plan failed: {e}"));
+    assert!(check_plan_current(&plan, &data, &opts).is_ok());
+    let undone = ExportData {
+        sheets: vec![ExportSheet {
+            name: "Matched".into(),
+            columns: vec![ExportColumn {
+                header: "Note".into(),
+            }],
+            rows: vec![vec![Normalized::Text("after".into())]],
+        }],
+    };
+    let changed_opts = ExportOptions {
+        data_revision: Some(2),
+        ..ExportOptions::default()
+    };
+    let err = check_plan_current(&plan, &undone, &changed_opts).err();
+    let err = err.unwrap_or_else(|| panic!("expected stale plan error"));
+    assert_eq!(err.code, EXP_7004);
+}
+
+#[test]
+fn destination_must_not_be_source_path_or_hash() {
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("tempdir: {e}"));
+    let path = dir.path().join("source.xlsx");
+    let source_bytes = b"source bytes";
+    std::fs::write(&path, source_bytes).unwrap_or_else(|e| panic!("write: {e}"));
+    let opts = ExportOptions {
+        protected_paths: vec![path.clone()],
+        ..ExportOptions::default()
+    };
+    let data = ExportData {
+        sheets: vec![ExportSheet {
+            name: "Matched".into(),
+            columns: vec![ExportColumn {
+                header: "Note".into(),
+            }],
+            rows: vec![vec![Normalized::Text("x".into())]],
+        }],
+    };
+    let protected_plan = plan(&data, &opts).unwrap_or_else(|e| panic!("plan failed: {e}"));
+    let err = write_verified(
+        &protected_plan,
+        &Destination::new(&path),
+        &CancelToken::new(),
+    )
+    .err()
+    .unwrap_or_else(|| panic!("expected source-path refusal"));
+    assert_eq!(err.code, EXP_7001);
+    assert_eq!(
+        std::fs::read(&path).unwrap_or_else(|e| panic!("read: {e}")),
+        source_bytes
+    );
+
+    let hash_opts = ExportOptions {
+        protected_hashes: vec![acc_model::Sha256::digest(source_bytes)],
+        ..ExportOptions::default()
+    };
+    let hash_plan = plan(&data, &hash_opts).unwrap_or_else(|e| panic!("plan failed: {e}"));
+    let err = write_verified(&hash_plan, &Destination::new(&path), &CancelToken::new())
+        .err()
+        .unwrap_or_else(|| panic!("expected source-hash refusal"));
+    assert_eq!(err.code, EXP_7001);
+    assert_eq!(
+        std::fs::read(&path).unwrap_or_else(|e| panic!("read: {e}")),
+        source_bytes
+    );
+}
+
+#[test]
+fn cancelled_export_leaves_no_file() {
+    let plan = sample_plan(vec![vec![
+        Normalized::Text("v".into()),
+        Normalized::Decimal(
+            rust_decimal::Decimal::from_str("1").unwrap_or_else(|e| panic!("decimal: {e}")),
+        ),
+        Normalized::Text("ok".into()),
+    ]]);
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("tempdir: {e}"));
+    let path = dir.path().join("out.xlsx");
+    let token = CancelToken::new();
+    token.cancel();
+    let err = write_verified(&plan, &Destination::new(&path), &token)
+        .err()
+        .unwrap_or_else(|| panic!("expected cancellation"));
+    assert_eq!(err.code, EXP_7001);
+    assert!(!path.exists());
+    let leftovers = std::fs::read_dir(dir.path())
+        .unwrap_or_else(|e| panic!("read dir: {e}"))
+        .filter_map(Result::ok)
+        .count();
+    assert_eq!(leftovers, 0);
+}
+
+#[test]
+fn sheet_split_names_fit_excel_limit() {
+    assert_eq!(split_sheet_name("Matched", 2), "Matched (2)");
+    let long = "x".repeat(31);
+    let split = split_sheet_name(&long, 2);
+    assert!(utf16_len(&split) <= 31);
+    assert!(split.ends_with(" (2)"));
+}

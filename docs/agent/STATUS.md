@@ -31,12 +31,13 @@ Cập nhật: 2026-12-31.
 | P4.2 | Decision transitions, exclusivity, review API, T26 rejection persistence | xem commit P4.2 |
 | P5.1 | Export plan, xlsx writer an toàn (T22), giới hạn ô/15 chữ số | xem commit P5.1 |
 | P5.1 fix | Tên sheet theo quy tắc Excel (UTF-16, ký tự cấm, unique không phân biệt hoa thường), Invalid ghi marker + loss, giới hạn ô đếm UTF-16 | xem commit P5.1 fix |
+| P5.2 | Reread verification bằng calamine, atomic publish, chặn source path/hash, split sheet, stale plan, backup/restore project | xem commit P5.2 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P5.2**: reread verification bằng calamine, atomic rename và từ chối ghi đè source path, split sheet >1.048.575 dòng, project backup (online DB backup + zipped sources/).
+- **P6.1**: full UI.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -109,10 +110,15 @@ Cập nhật: 2026-12-31.
   - Hỗ trợ Decimal cột có currency và Money column với `RawValue::Number`/`Text`; hash inverse lấy từ giá trị thực sau khi set.
   - `set_value` xử lý `Normalized::Missing` và `Invalid(MissingValue)` cho mọi ColumnValues bằng cách xoá slot (None); test apply/undo ô rỗng cho Text/Code/Decimal/Date/DateTime/Bool.
   - Giới hạn: chưa check rule version, chưa lưu PatchSet/audit/redo stack vào store; row exclusion dùng RowClass::Excluded nên reconcile coi là excluded.
+- Export (P5.2):
+  - `write_verified()` ghi file tạm cùng thư mục, reopen verify bằng calamine (sheet list, thứ tự cột, row count, type/value từng ô), tính manifest digest và SHA-256 file, rồi atomic rename; lỗi/cancel xóa file tạm.
+  - Chặn destination trùng source path hoặc khớp source hash (`protected_paths`/`protected_hashes`) trước khi ghi.
+  - Sheet >1.048.575 dòng được split thành `Tên (2)`, `Tên (3)`...; plan lưu binding revision/decision và `check_plan_current()` trả EXP-7004 khi dữ liệu đổi (T28).
+  - Backup project: SQLite online backup API + `sources/` vào zip, `backup_to()` ghi audit `BackupCreated`; restore verify hash từng source, `integrity_check`, audit/chunk verification rồi atomic rename thư mục.
 - Export (P5.1):
   - `acc-export` định nghĩa `ExportData`/`ExportSheet`/`ExportColumn`/`ExportOptions`/`ExportPlan`/`Destination`/`ExportManifest`; `plan()` kiểm sheet rỗng/trùng tên, số cột dòng, độ dài text tối đa 32.767 ký tự (EXP-7003 báo tọa độ, không chứa giá trị).
   - `write_verified()` ghi xlsx bằng `rust_xlsxwriter`, mọi Text/Code dùng `write_string` nên chuỗi bắt đầu `=` vẫn là chuỗi (T22); Number/Decimal/Money ≤15 chữ số có nghĩa ghi number cell, >15 chữ số ghi text và ghi vào `plan.losses` để người dùng xác nhận; Date/DateTime ghi text ISO; Missing ghi ô trống.
-  - Chưa đóng gói sheet >1.048.575 dòng (hiện trả EXP-7003); chưa reread bằng calamine, chưa so digest/manifest sau khi ghi, chưa atomic rename, chưa từ chối source path, chưa backup project/sources (P5.2).
+  - P5.2 đã bổ sung split sheet, reread verification, atomic rename, chặn source path/hash, stale-plan check và backup/restore; chưa có manual open trong Excel thật và chưa nối export/backup vào IPC/UI (P6.1).
   - P5.1 fix: tên sheet kiểm 1..=31 UTF-16, cấm `[ ] : * ? / \`, không đầu/cuối `'`, unique theo lowercase; `Invalid` ghi `[invalid]` và có loss entry tọa độ; giới hạn 32.767 đếm UTF-16 code unit.
 - Reconciliation golden/perf (P3.7):
   - `tests/golden_gate.rs` kiểm zero false auto-confirmed với đúng dataset input từng case: kiểm group 1:1/1:N, pass/group autoConfirm, diffs rỗng, pass key + guard key duy nhất 1:1, compare field present/equal tolerance, outcomes khớp Matched/GroupMatched.
