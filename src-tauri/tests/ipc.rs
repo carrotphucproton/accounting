@@ -351,6 +351,15 @@ fn quality_export_backup_and_audit_ui_flow() {
         .first()
         .map(|t| t.ticket.clone())
         .unwrap_or_default();
+    let stale = desktop.export_start(&acc_desktop::ExportStartInput {
+        plan_id: "missing-plan".into(),
+        ticket: ticket.clone(),
+        acknowledged_losses: true,
+    });
+    assert!(stale.is_err());
+    if let Err(err) = stale {
+        assert_eq!(err.code, "EXP-7004");
+    }
     let manifest = match desktop.export_start(&acc_desktop::ExportStartInput {
         plan_id: plan.plan_id,
         ticket,
@@ -366,7 +375,15 @@ fn quality_export_backup_and_audit_ui_flow() {
         Ok(b) => b,
         Err(e) => panic!("backup: {:?}", e.code),
     };
+    let second = match desktop.backup_create() {
+        Ok(b) => b,
+        Err(e) => panic!("second backup: {:?}", e.code),
+    };
     assert!(backup.file_name.ends_with(".zip"));
+    assert_ne!(backup.file_name, second.file_name);
+    let backups = dir.path().join("demo").join("backups");
+    assert!(backups.join(&backup.file_name).is_file());
+    assert!(backups.join(&second.file_name).is_file());
     let audit = match desktop.audit_page(&acc_desktop::AuditPageInput { limit: 50 }) {
         Ok(a) => a,
         Err(e) => panic!("audit: {:?}", e.code),

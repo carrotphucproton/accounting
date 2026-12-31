@@ -345,11 +345,18 @@ pub struct BackupDto {
     pub sources: String,
 }
 
+#[derive(Clone)]
+struct StoredPlan {
+    plan: acc_app::ExportPlan,
+    dataset_id: String,
+    revision: u32,
+}
+
 pub struct Desktop {
     root: PathBuf,
     session: Option<ProjectSession>,
     tickets: BTreeMap<String, TicketEntry>,
-    plans: BTreeMap<String, acc_app::ExportPlan>,
+    plans: BTreeMap<String, StoredPlan>,
     destinations: BTreeMap<String, PathBuf>,
 }
 
@@ -591,7 +598,14 @@ impl Desktop {
             .map_err(IpcError::from_service)?;
         let plan_id = acc_model::TaskId::new_random().0.to_string();
         let losses = plan.losses.clone();
-        self.plans.insert(plan_id.clone(), plan);
+        self.plans.insert(
+            plan_id.clone(),
+            StoredPlan {
+                plan,
+                dataset_id: input.dataset_id.clone(),
+                revision: input.revision,
+            },
+        );
         Ok(ExportPlanDto { plan_id, losses })
     }
 
@@ -601,14 +615,15 @@ impl Desktop {
     ) -> Result<ExportManifestDto, IpcError> {
         let path = self
             .destinations
-            .remove(&input.ticket)
+            .get(&input.ticket)
+            .cloned()
             .ok_or_else(|| IpcError::new("USR-1000", "error.ticket.unknown"))?;
-        let plan = self
+        let stored = self
             .plans
             .get(&input.plan_id)
             .cloned()
             .ok_or_else(|| IpcError::new("EXP-7004", "error.export.stale_plan"))?;
-        if !plan.losses.is_empty() && !input.acknowledged_losses {
+        if !stored.plan.losses.is_empty() && !input.acknowledged_losses {
             return Err(IpcError::new(
                 "USR-1000",
                 "error.export.losses_unacknowledged",
@@ -618,8 +633,11 @@ impl Desktop {
             .session
             .as_mut()
             .ok_or_else(|| IpcError::new("USR-1000", "error.project.not_open"))?;
+        session
+            .check_export_plan(&stored.plan, &stored.dataset_id, stored.revision)
+            .map_err(IpcError::from_service)?;
         let manifest = session
-            .write_export(&plan, &path)
+            .write_export(&stored.plan, &path)
             .map_err(IpcError::from_service)?;
         let file_name = path
             .file_name()
@@ -639,6 +657,7 @@ impl Desktop {
             })
             .collect();
         self.plans.remove(&input.plan_id);
+        self.destinations.remove(&input.ticket);
         Ok(ExportManifestDto {
             file_name,
             sha256: manifest.file_hash.to_string(),

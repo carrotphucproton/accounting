@@ -34,6 +34,7 @@ Cập nhật: 2026-12-31.
 | P5.2 | Reread verification bằng calamine, atomic publish, chặn source path/hash, split sheet, stale plan, backup/restore project | xem commit P5.2 |
 | P5.2 fix | Verify chấp nhận ô/dòng cuối Missing; chặn backup vào file nội bộ ngoài backups/; kiểm SHA-256 source trước/sau nén | xem commit P5.2 fix |
 | P6.1 | SPA đầy đủ route projects/files/quality/recon/review/history/export; IPC backup/restore/quality/recon/decision/export/audit; test UI state + E2E desktop | xem commit P6.1 |
+| P6.1 fix | Nạp source path/hash khi reopen cho export; export_start kiểm tra stale plan + giữ ticket khi lỗi; frontend dùng headRevision; backup_default không ghi đè | xem commit P6.1 fix |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
@@ -117,6 +118,7 @@ Cập nhật: 2026-12-31.
   - Files: pick/inspect/import, sheet preview có phân trang, chọn kiểu cột, xác nhận dataset, xem dataset page. Quality: chạy `inspect`, hiển thị finding/rule/suggestion. Recon: form pass/key/compare, validate/start, summary, tab outcome, phân trang dòng. Review: chọn dòng A/B, so sánh text hai phía, confirm/reject/unmatch/note; outcome rủi ro không bulk-confirm và không auto-focus confirm. History: audit timeline. Export: plan, danh sách losses bắt buộc acknowledge, chọn đích, write verified.
   - IPC/Desktop thêm `project_list`, `dataset_list`, `quality_run`, `recon_validate/start/summary/page/decide`, `audit_page`, `backup_create/pick`, `project_restore`, `export_plan/pick_destination/start`; input strict deny unknown fields; capability thêm `dialog:allow-save`.
   - Test UI state bằng `node --test frontend/state.test.cjs`; E2E desktop thêm luồng quality/export/backup/audit.
+  - P6.1 fix: `export_data` quét `sources/` sau reopen để đưa đủ protected path/hash; `export_start` kiểm tra plan hiện hành (`EXP-7004`), chỉ consume destination ticket sau khi ghi thành công; frontend dùng `headRevision`; `backup_default` thêm hậu tố chống trùng.
   - Giới hạn: UI dùng JS tĩnh thay vì React/TanStack/Zustand như tài liệu; chưa có undo/redo patch, accept suggestion, patch manual, reapply preview, group review; recon/quality/decision chưa persist store/audit (các gap P3/P4); export scope hiện là dataset; chưa chạy WebView thật.
 - Export (P5.2):
   - `write_verified()` ghi file tạm cùng thư mục, reopen verify bằng calamine (sheet list, thứ tự cột, row count, type/value từng ô), tính manifest digest và SHA-256 file, rồi atomic rename; lỗi/cancel xóa file tạm.

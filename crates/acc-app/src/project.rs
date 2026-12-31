@@ -2,8 +2,8 @@ use acc_engine::{
     apply_decision_to_run, inspect, propose_table, reconcile, row_hash, suggest, validate_config,
 };
 use acc_export::{
-    Destination, ExportColumn, ExportData, ExportOptions, ExportSheet, plan as export_plan,
-    write_verified,
+    Destination, ExportColumn, ExportData, ExportOptions, ExportSheet, check_plan_current,
+    plan as export_plan, write_verified,
 };
 use acc_ingest::{
     CancelToken, CollectingSink, Limits, ProjectDirs, RawSheet, StoredSource, guard_and_store,
@@ -636,6 +636,25 @@ impl ProjectSession {
             protected_paths.push(source.stored.stored_path.clone());
             protected_hashes.push(source.stored.sha256);
         }
+        if let Ok(entries) = std::fs::read_dir(self.root.join("sources")) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                    continue;
+                };
+                if let Ok(hash) = name.parse::<acc_model::Sha256>() {
+                    if !protected_paths.iter().any(|item| item == &path) {
+                        protected_paths.push(path);
+                    }
+                    if !protected_hashes.contains(&hash) {
+                        protected_hashes.push(hash);
+                    }
+                }
+            }
+        }
         let options = ExportOptions {
             included_scope: Some(format!("dataset:{dataset_id}@{revision}")),
             data_revision: Some(u64::from(revision)),
@@ -653,6 +672,25 @@ impl ProjectSession {
     ) -> Result<acc_export::ExportPlan, ServiceError> {
         let export = self.export_data(dataset_id, revision)?;
         export_plan(&export.data, &export.options).map_err(export_error)
+    }
+
+    pub fn check_export_plan(
+        &self,
+        plan: &acc_export::ExportPlan,
+        dataset_id: &str,
+        revision: u32,
+    ) -> Result<(), ServiceError> {
+        let export = self.export_data(dataset_id, revision)?;
+        check_plan_current(plan, &export.data, &export.options).map_err(export_error)?;
+        let id = Self::parse_dataset_id(dataset_id)?;
+        let view = self.store.load_view(id, Revision(revision))?;
+        if u64::from(view.head_revision.0) != u64::from(revision) {
+            return Err(ServiceError {
+                code: "EXP-7004".into(),
+                message_key: "error.export.stale_plan",
+            });
+        }
+        Ok(())
     }
 
     pub fn write_export(
@@ -683,7 +721,21 @@ impl ProjectSession {
     pub fn backup_default(&mut self) -> Result<(String, BackupManifest), ServiceError> {
         let dir = self.root.join("backups");
         std::fs::create_dir_all(&dir).map_err(|_| ServiceError::new("STO-8001", "error.backup"))?;
-        let name = format!("backup-{}.zip", chrono::Utc::now().format("%Y%m%d-%H%M%S"));
+        let base = format!("backup-{}", chrono::Utc::now().format("%Y%m%d-%H%M%S"));
+        let mut serial = 0u32;
+        let name = loop {
+            let candidate = if serial == 0 {
+                format!("{base}.zip")
+            } else {
+                format!("{base}-{serial}.zip")
+            };
+            if !dir.join(&candidate).exists() {
+                break candidate;
+            }
+            serial = serial
+                .checked_add(1)
+                .ok_or_else(|| ServiceError::new("STO-8001", "error.backup"))?;
+        };
         let dest = dir.join(&name);
         let manifest = self.backup(&dest)?;
         Ok((name, manifest))

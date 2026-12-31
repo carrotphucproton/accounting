@@ -202,7 +202,7 @@ async function filesView() {
   const previewHtml = renderPreviewSection();
   const datasetHtml = datasets.length
     ? `<div class="table-wrap"><table><thead><tr><th>Dataset</th><th>Revision</th><th>Dòng</th><th></th></tr></thead><tbody>
-        ${datasets.map((d) => `<tr><td><code>${esc(d.id)}</code></td><td>${esc(d.headRevision)}</td><td>${esc(S.formatCount(d.rowCount))}</td><td><button data-action="dataset-preview" data-id="${esc(d.id)}">Xem trang</button></td></tr>`).join("")}
+        ${datasets.map((d) => `<tr><td><code>${esc(d.id)}</code></td><td>${esc(d.headRevision)}</td><td>${esc(S.formatCount(d.rowCount))}</td><td><button data-action="dataset-preview" data-id="${esc(d.id)}" data-revision="${esc(d.headRevision)}">Xem trang</button></td></tr>`).join("")}
       </tbody></table></div>`
     : `<div class="banner">Chưa có dataset. Hãy preview một sheet, chọn cột và xác nhận.</div>`;
   const datasetPreview = app.files.datasetPreview
@@ -583,7 +583,7 @@ function exportView() {
     <div class="card">
       <h2>Chọn dataset để xuất</h2>
       <div class="row">
-        <select id="export-dataset">${datasets.map((d) => `<option value="${esc(d.id)}">${esc(d.id)} (${esc(d.rowCount)} dòng)</option>`).join("")}</select>
+        <select id="export-dataset">${datasets.map((d) => `<option value="${esc(d.id)}" data-revision="${esc(d.headRevision)}">${esc(d.id)} (${esc(d.rowCount)} dòng, rev ${esc(d.headRevision)})</option>`).join("")}</select>
         <button class="primary" data-action="export-plan" ${datasets.length ? "" : "disabled"}>Tạo kế hoạch xuất</button>
       </div>
       ${!datasets.length ? `<div class="banner muted" style="margin-top:10px">Chưa có dataset để xuất.</div>` : ""}
@@ -733,7 +733,7 @@ document.addEventListener("click", async (event) => {
   if (action === "dataset-preview") {
     const id = target.dataset.id;
     const preview = await runTask("Xem dataset", () => api("dataset_page", {
-      input: { datasetId: id, revision: 0, req: { offset: 0, limit: 20 } },
+      input: { datasetId: id, revision: Number(target.dataset.revision || 0), req: { offset: 0, limit: 20 } },
     }));
     if (preview) {
       app.files.datasetPreview = preview;
@@ -857,8 +857,11 @@ document.addEventListener("click", async (event) => {
     return;
   }
   if (action === "export-plan") {
-    const datasetId = document.getElementById("export-dataset").value;
-    const result = await runTask("Tạo kế hoạch xuất", () => api("export_plan", { input: { datasetId, revision: 0 } }));
+    const select = document.getElementById("export-dataset");
+    const datasetId = select.value;
+    const selected = select.options[select.selectedIndex];
+    const revision = Number(selected && selected.dataset.revision ? selected.dataset.revision : 0);
+    const result = await runTask("Tạo kế hoạch xuất", () => api("export_plan", { input: { datasetId, revision } }));
     if (result) {
       app.exportPlan = result;
       app.exportTicket = null;
