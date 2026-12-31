@@ -134,6 +134,22 @@ fn outcomes_all_unmatched() -> RunResult {
 }
 
 fn group(a: u32, b: u32, state: ReviewState, diffs: Vec<FieldDiff>) -> MatchGroup {
+    group_many(
+        MatchKind::Exact,
+        state,
+        vec![RowId(a)],
+        vec![RowId(b)],
+        diffs,
+    )
+}
+
+fn group_many(
+    kind: MatchKind,
+    state: ReviewState,
+    a: Vec<RowId>,
+    b: Vec<RowId>,
+    diffs: Vec<FieldDiff>,
+) -> MatchGroup {
     let proof = Proof {
         pass: PassId("p1".into()),
         key: vec![(
@@ -148,16 +164,8 @@ fn group(a: u32, b: u32, state: ReviewState, diffs: Vec<FieldDiff>) -> MatchGrou
         aggregate: None,
         origin: Origin::System,
     };
-    MatchGroup::new(
-        GroupId::from_u128(900),
-        MatchKind::Exact,
-        state,
-        vec![RowId(a)],
-        vec![RowId(b)],
-        proof,
-        diffs,
-    )
-    .unwrap_or_else(|e| panic!("{e}"))
+    MatchGroup::new(GroupId::from_u128(900), kind, state, a, b, proof, diffs)
+        .unwrap_or_else(|e| panic!("{e}"))
 }
 
 fn has(report: &acc_model::ValidationReport, id: InvariantId) -> bool {
@@ -281,4 +289,77 @@ fn unparseable_amounts_are_reported() {
         report.unparseable.get(&Box::<str>::from("amount")),
         Some(&1)
     );
+}
+
+#[test]
+fn valid_matched_pair_passes() {
+    let cfg = config(None);
+    let a = view(10, ["10.00", "20.00"]);
+    let b = view(20, ["10.00", "20.00"]);
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut result = outcomes_all_unmatched();
+    if let Some(item) = result.outcomes_a.first_mut() {
+        item.outcome = Outcome::Matched;
+    }
+    if let Some(item) = result.outcomes_b.first_mut() {
+        item.outcome = Outcome::Matched;
+    }
+    result
+        .groups
+        .push(group(0, 0, ReviewState::AutoConfirmed, Vec::new()));
+    let report = validate_run(&valid, &a, &b, &result);
+    assert!(report.is_valid(), "{:?}", report.violations);
+}
+
+#[test]
+fn same_row_id_on_a_and_b_is_not_a_duplicate_group_member() {
+    let cfg = config(None);
+    let a = view(10, ["10.00", "20.00"]);
+    let b = view(20, ["10.00", "20.00"]);
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut result = outcomes_all_unmatched();
+    result
+        .groups
+        .push(group(0, 1, ReviewState::NeedsReview, Vec::new()));
+    result
+        .groups
+        .push(group(1, 0, ReviewState::NeedsReview, Vec::new()));
+    let report = validate_run(&valid, &a, &b, &result);
+    assert!(!has(&report, InvariantId::I4), "{:?}", report.violations);
+}
+
+#[test]
+fn group_compare_checks_every_member() {
+    let cfg = config(None);
+    let a = view(10, ["10.00", "20.00"]);
+    let b = view(20, ["10.00", "11.00"]);
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut result = outcomes_all_unmatched();
+    if let Some(item) = result.outcomes_a.first_mut() {
+        item.outcome = Outcome::GroupMatched;
+    }
+    for item in &mut result.outcomes_b {
+        item.outcome = Outcome::GroupMatched;
+    }
+    result.groups.push(group_many(
+        MatchKind::Group,
+        ReviewState::AutoConfirmed,
+        vec![RowId(0)],
+        vec![RowId(0), RowId(1)],
+        Vec::new(),
+    ));
+    let report = validate_run(&valid, &a, &b, &result);
+    assert!(has(&report, InvariantId::I5), "{:?}", report.violations);
+}
+
+#[test]
+fn header_and_total_rows_do_not_count_as_unparseable() {
+    let cfg = config(None);
+    let mut a = view(10, ["not-a-number", "not-a-number"]);
+    a.dataset.row_classes = vec![RowClass::Header, RowClass::TotalRow];
+    let b = view(20, ["10.00", "20.00"]);
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    let result = outcomes_all_unmatched();
+    let report = validate_run(&valid, &a, &b, &result);
+    assert_eq!(report.unparseable.get(&Box::<str>::from("amount")), None);
 }

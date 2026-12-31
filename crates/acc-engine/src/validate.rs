@@ -21,6 +21,13 @@ fn dataset_row_count(view: &DatasetView) -> usize {
     view.dataset.row_classes.len()
 }
 
+fn is_data_row(view: &DatasetView, row: usize) -> bool {
+    view.dataset
+        .row_classes
+        .get(row)
+        .is_some_and(|class| *class == acc_model::RowClass::Data)
+}
+
 fn column_index_by_header(view: &DatasetView, header: &str) -> Option<usize> {
     view.dataset
         .columns
@@ -93,6 +100,9 @@ fn decimal_sum(view: &DatasetView, header: &str) -> (Decimal, u64) {
     let mut sum = Decimal::ZERO;
     let mut unparseable = 0u64;
     for row in 0..dataset_row_count(view) {
+        if !is_data_row(view, row) {
+            continue;
+        }
         match value_at(view, col_idx, row) {
             Normalized::Decimal(n) => sum += n,
             Normalized::Money { amount, .. } => sum += amount,
@@ -110,6 +120,9 @@ fn sum_for_outcomes(view: &DatasetView, header: &str, outcomes: &[RowOutcome]) -
     };
     let mut sum = Decimal::ZERO;
     for item in outcomes {
+        if !is_data_row(view, row_index(item.row)) {
+            continue;
+        }
         match value_at(view, col_idx, row_index(item.row)) {
             Normalized::Decimal(n) => sum += n,
             Normalized::Money { amount, .. } => sum += amount,
@@ -181,21 +194,21 @@ fn check_groups(
     result: &RunResult,
     violations: &mut Vec<ValidationViolation>,
 ) {
-    let mut seen_rows: BTreeSet<RowId> = BTreeSet::new();
+    let mut seen_rows: BTreeSet<(u8, RowId)> = BTreeSet::new();
     for group in &result.groups {
         for row in group.rows_a() {
-            if !seen_rows.insert(*row) {
+            if !seen_rows.insert((0, *row)) {
                 violations.push(violation(
                     InvariantId::I4,
-                    format!("row {} appears in more than one match group", row.0),
+                    format!("side A row {} appears in more than one match group", row.0),
                 ));
             }
         }
         for row in group.rows_b() {
-            if !seen_rows.insert(*row) {
+            if !seen_rows.insert((1, *row)) {
                 violations.push(violation(
                     InvariantId::I4,
-                    format!("row {} appears in more than one match group", row.0),
+                    format!("side B row {} appears in more than one match group", row.0),
                 ));
             }
         }
@@ -316,12 +329,6 @@ fn check_compare_values(
     group: &MatchGroup,
     violations: &mut Vec<ValidationViolation>,
 ) {
-    let Some(row_a) = group.rows_a().first() else {
-        return;
-    };
-    let Some(row_b) = group.rows_b().first() else {
-        return;
-    };
     for compare in &cfg.config().compare {
         let Some(ca) = column_index_by_header(a, &compare.a) else {
             continue;
@@ -329,15 +336,27 @@ fn check_compare_values(
         let Some(cb) = column_index_by_header(b, &compare.b) else {
             continue;
         };
-        let va = value_at(a, ca, row_index(*row_a));
-        let vb = value_at(b, cb, row_index(*row_b));
-        if matches!(va, Normalized::Missing | Normalized::Invalid(_))
-            || matches!(vb, Normalized::Missing | Normalized::Invalid(_))
-            || !compare_equal(&va, &vb, compare.tolerance, compare.tolerance_days)
-        {
+        let mut values: Vec<Normalized> = Vec::new();
+        for row in group.rows_a() {
+            values.push(value_at(a, ca, row_index(*row)));
+        }
+        for row in group.rows_b() {
+            values.push(value_at(b, cb, row_index(*row)));
+        }
+        let Some(reference) = values.first() else {
+            continue;
+        };
+        let invalid = values.iter().any(|value| {
+            matches!(value, Normalized::Missing | Normalized::Invalid(_))
+                || !compare_equal(reference, value, compare.tolerance, compare.tolerance_days)
+        });
+        if invalid {
             violations.push(violation(
                 InvariantId::I5,
-                format!("auto-confirmed pair differs in compare field {}", compare.a),
+                format!(
+                    "auto-confirmed group differs in compare field {}",
+                    compare.a
+                ),
             ));
         }
     }

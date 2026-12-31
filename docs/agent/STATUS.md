@@ -88,7 +88,8 @@ Cập nhật: 2026-12-30.
 - Reconciliation validation (P3.3):
   - `acc-model::review` thêm `RunResult`, `RowOutcome`, `ValidationReport`, `ValidationViolation`, `InvariantId` I1-I10; `validate_run(cfg,a,b,r)` kiểm độc lập không dùng index của engine.
   - Đã kiểm: I1 outcome đủ/duy nhất theo RowId, I2 tổng outcome = số dòng, I3 sums cột numeric compare theo outcome + báo unparseable, I4 mỗi row tối đa một group, I5 auto-confirm pair/one-to-one, unknown pass, pass không được auto-confirm, compare value; I6 auto group không diffs; I7 group 1:N; I8 Ambiguous/Potential không nằm trong auto group.
-  - Giới hạn: I5 chưa kiểm guard uniqueness, xung đột với identity pass khác, CodeUncertain/Precision, prior rejection; I3 chỉ cột numeric trong compare; I7 chưa kiểm toàn bộ guard group/sum; I9/I10 (permutation/symmetry) cần reconcile/property test P3.4.
+  - Giới hạn: I5 chưa kiểm guard uniqueness, xung đột với identity pass khác, CodeUncertain/Precision, prior rejection; I3 chỉ cột numeric trong compare và chỉ tính dòng RowClass::Data; I7 chưa kiểm toàn bộ guard group/sum; I9/I10 (permutation/symmetry) cần reconcile/property test P3.4.
+  - P3.3 fix: I4 tách seen_a/seen_b theo `(side, RowId)`; I5 compare kiểm mọi thành viên của group 1:1 và 1:N; decimal_sum/unparseable chỉ tính dòng Data; thêm test valid matched pair, row id trùng giữa A/B, group 3 phần tử lệch amount, header/total không tăng unparseable.
 - Reconciliation mapping/config (P3.2):
   - `acc-model::recon` định nghĩa `ReconConfig`, `ReconPass`, `ComparePair`, `GroupConfig`, `FuzzyConfig`, `MappingProposal`; serde `deny_unknown_fields`, camelCase.
   - `propose_mapping(a,b)` so khớp header đã chuẩn hoá NFC/lowercase/bỏ dấu phân cách, fallback Levenshtein; chỉ đề xuất cặp cùng kiểu tương thích (Text/Code, Integer/Decimal, Date/DateTime), không tự áp dụng.
