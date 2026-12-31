@@ -89,9 +89,9 @@ Cập nhật: 2026-12-30.
 - Reconciliation engine (P3.4):
   - `reconcile(cfg,a,b,prior,cancel)` xử lý pass Exact/Composite/Normalized theo thứ tự, khóa row sau khi ghép, guard-key collision, contradiction pre-check giữa identity pass, compare tolerance, auto-confirm theo `ReconPass::auto_confirming`, prior rejection hash, cancel `RES-6001`; gọi `validate_run` trước khi trả.
   - `RunResult` outcomes phủ mọi RowId; non-data rows -> Excluded; required missing/invalid -> Invalid; pair -> Matched/PendingReview/Conflict; unresolved -> Unmatched.
-  - Guard key hiện chuẩn hoá NFC/lowercase/bỏ dấu câu/bỏ leading zero trên text; chưa có Vietnamese tone-placement fold đầy đủ.
+  - Guard key hiện chuẩn hoá NFC/lowercase/bỏ dấu câu/bỏ leading zero trên text; chưa có Vietnamese tone-placement fold đầy đủ. Guard key được tính theo keys của từng pass (không dùng pass đầu cho mọi pass); collision đánh Ambiguous toàn bộ guard group hai phía kể cả dòng Invalid cùng guard key.
   - Test T08, T09, T10, unique pair/conflict, composite tuple, differential 200 case so với oracle cho exact pass.
-  - Group pass và fuzzy chưa chạy (P3.5/P3.6); prior rejection mới so hash key+compare, chưa gồm source ref; chưa kiểm flags CodeUncertain/Precision.
+  - Group pass và fuzzy chưa chạy (P3.5/P3.6); prior rejection mới so hash key+compare, chưa gồm source ref; chưa kiểm flags CodeUncertain/Precision; contradiction hiện bắt cặp 1:1 giữa các identity pass, chưa kiểm identity pass khác có key đủ hai phía nhưng khác giá trị (để P3.5).
 - Reconciliation validation (P3.3):
   - `acc-model::review` thêm `RunResult`, `RowOutcome`, `ValidationReport`, `ValidationViolation`, `InvariantId` I1-I10; `validate_run(cfg,a,b,r)` kiểm độc lập không dùng index của engine.
   - Đã kiểm: I1 outcome đủ/duy nhất theo RowId, I2 tổng outcome = số dòng, I3 sums cột numeric compare theo outcome + báo unparseable, I4 mỗi row tối đa một group, I5 auto-confirm pair/one-to-one, unknown pass, pass không được auto-confirm, compare value; I6 auto group không diffs; I7 group 1:N; I8 Ambiguous/Potential không nằm trong auto group.

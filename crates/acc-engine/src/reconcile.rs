@@ -342,32 +342,6 @@ pub fn reconcile(
 
     let mut locked_a: BTreeSet<usize> = BTreeSet::new();
     let mut locked_b: BTreeSet<usize> = BTreeSet::new();
-    // Guard-key collision maps over all non-excluded rows (including invalid).
-    let guard_keys = cfg
-        .config()
-        .passes
-        .first()
-        .map(|p| p.keys.clone())
-        .unwrap_or_default();
-    let mut guard_a: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    let mut guard_b: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    for row in 0..a.dataset.row_classes.len() {
-        if is_excluded(a, row) {
-            continue;
-        }
-        if let Some(key) = guard_key(a, row, &guard_keys, true) {
-            guard_a.entry(key).or_default().push(row);
-        }
-    }
-    for row in 0..b.dataset.row_classes.len() {
-        if is_excluded(b, row) {
-            continue;
-        }
-        if let Some(key) = guard_key(b, row, &guard_keys, false) {
-            guard_b.entry(key).or_default().push(row);
-        }
-    }
-
     // Contradiction pre-check over all identity passes (T10).
     let mut candidates: Vec<(usize, usize)> = Vec::new();
     for pass in &cfg.config().passes {
@@ -450,6 +424,26 @@ pub fn reconcile(
         }
         let profile = pass_profile(pass);
         let auto_allowed = pass.auto_confirming();
+        // Guard-key collision maps over all non-excluded rows (including invalid)
+        // using the keys of this pass.
+        let mut guard_a: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        let mut guard_b: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for row in 0..a.dataset.row_classes.len() {
+            if is_excluded(a, row) {
+                continue;
+            }
+            if let Some(key) = guard_key(a, row, &pass.keys, true) {
+                guard_a.entry(key).or_default().push(row);
+            }
+        }
+        for row in 0..b.dataset.row_classes.len() {
+            if is_excluded(b, row) {
+                continue;
+            }
+            if let Some(key) = guard_key(b, row, &pass.keys, false) {
+                guard_b.entry(key).or_default().push(row);
+            }
+        }
         let mut map_a: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         let mut map_b: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         for row in 0..a.dataset.row_classes.len() {
@@ -489,8 +483,8 @@ pub fn reconcile(
                 && bs.len() == 1
                 && let (Some(ra), Some(rb)) = (as_.first(), bs.first())
                 && let (Some(ga), Some(gb)) = (
-                    guard_key(a, *ra, &guard_keys, true),
-                    guard_key(b, *rb, &guard_keys, false),
+                    guard_key(a, *ra, &pass.keys, true),
+                    guard_key(b, *rb, &pass.keys, false),
                 )
             {
                 let collision_a = guard_a
@@ -525,18 +519,60 @@ pub fn reconcile(
                     locked_b.insert(*rb);
                 }
             } else {
-                for row in as_ {
-                    outcomes_a.insert(RowId(u32::try_from(*row).unwrap_or(0)), Outcome::Ambiguous);
-                    locked_a.insert(*row);
+                let mut guard_rows_a: BTreeSet<usize> = as_.iter().copied().collect();
+                let mut guard_rows_b: BTreeSet<usize> = bs.iter().copied().collect();
+                if guard_collision {
+                    for row in as_ {
+                        if let Some(g) = guard_key(a, *row, &pass.keys, true)
+                            && let Some(rows) = guard_a.get(&g)
+                        {
+                            guard_rows_a.extend(rows.iter().copied());
+                        }
+                    }
+                    for row in bs {
+                        if let Some(g) = guard_key(b, *row, &pass.keys, false)
+                            && let Some(rows) = guard_b.get(&g)
+                        {
+                            guard_rows_b.extend(rows.iter().copied());
+                        }
+                    }
+                    for row in as_ {
+                        if let Some(g) = guard_key(a, *row, &pass.keys, true)
+                            && let Some(rows) = guard_b.get(&g)
+                        {
+                            guard_rows_b.extend(rows.iter().copied());
+                        }
+                    }
+                    for row in bs {
+                        if let Some(g) = guard_key(b, *row, &pass.keys, false)
+                            && let Some(rows) = guard_a.get(&g)
+                        {
+                            guard_rows_a.extend(rows.iter().copied());
+                        }
+                    }
                 }
-                for row in bs {
-                    outcomes_b.insert(RowId(u32::try_from(*row).unwrap_or(0)), Outcome::Ambiguous);
-                    locked_b.insert(*row);
+                for row in guard_rows_a {
+                    outcomes_a.insert(RowId(u32::try_from(row).unwrap_or(0)), Outcome::Ambiguous);
+                    locked_a.insert(row);
+                }
+                for row in guard_rows_b {
+                    outcomes_b.insert(RowId(u32::try_from(row).unwrap_or(0)), Outcome::Ambiguous);
+                    locked_b.insert(row);
                 }
             }
         }
     }
 
+    groups.retain(|group| {
+        group
+            .rows_a()
+            .iter()
+            .all(|row| !matches!(outcomes_a.get(row), Some(Outcome::Ambiguous)))
+            && group
+                .rows_b()
+                .iter()
+                .all(|row| !matches!(outcomes_b.get(row), Some(Outcome::Ambiguous)))
+    });
     let outcomes_a = build_outcomes(a, outcomes_a);
     let outcomes_b = build_outcomes(b, outcomes_b);
     let result = RunResult {

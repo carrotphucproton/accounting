@@ -328,3 +328,40 @@ fn composite_key_matches_on_full_tuple() {
     assert!(ob.values().all(|o| *o == Outcome::Matched));
     assert_eq!(result.groups.len(), 2);
 }
+
+#[test]
+fn guard_collision_marks_whole_guard_group_ambiguous() {
+    let cfg = config(
+        10,
+        20,
+        vec![pass("p1", PassKind::Exact, vec![key("no", "no")], None)],
+    );
+    let a = view(10, &[("X-1", "10"), ("X1", "10")]);
+    let b = view(20, &[("X1", "10")]);
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    let result =
+        reconcile(&valid, &a, &b, &[], &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    let (oa, ob) = outcome_map(&result);
+    assert!(oa.values().all(|o| *o == Outcome::Ambiguous));
+    assert!(ob.values().all(|o| *o == Outcome::Ambiguous));
+}
+
+#[test]
+fn guard_key_is_computed_for_each_pass_keys() {
+    let cfg = config(
+        10,
+        20,
+        vec![
+            pass("p1", PassKind::Exact, vec![key("no", "no")], None),
+            pass("p2", PassKind::Exact, vec![key("amount", "amount")], None),
+        ],
+    );
+    let a = view(10, &[("A1", "1.01"), ("A2", "101")]);
+    let b = view(20, &[("B1", "101")]);
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    let result =
+        reconcile(&valid, &a, &b, &[], &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    let (oa, ob) = outcome_map(&result);
+    assert!(oa.values().all(|o| *o == Outcome::Ambiguous));
+    assert!(ob.values().all(|o| *o == Outcome::Ambiguous));
+}
