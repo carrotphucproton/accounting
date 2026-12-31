@@ -42,6 +42,7 @@ impl ProjectStore {
 
 /// Online backup: SQLite backup API for `project.db` plus zipped `sources/`.
 pub fn backup_project(store: &ProjectStore, dest: &Path) -> Result<BackupManifest, StoreError> {
+    validate_backup_destination(store, dest)?;
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -89,9 +90,13 @@ fn write_backup(
                 let Some(name_str) = name.to_str() else {
                     return Err(StoreError::Encoding("source file name is not UTF-8".into()));
                 };
-                if Sha256::from_str(name_str).is_err() {
-                    return Err(StoreError::Encoding(
-                        "source file name is not a SHA-256".into(),
+                let expected = Sha256::from_str(name_str).map_err(|_| {
+                    StoreError::Encoding("source file name is not a SHA-256".into())
+                })?;
+                let actual = file_sha256(&entry.path())?;
+                if actual != expected {
+                    return Err(StoreError::TamperDetected(
+                        "source file hash mismatch before backup".into(),
                     ));
                 }
                 zip.start_file(format!("sources/{name_str}"), options)
@@ -103,6 +108,7 @@ fn write_backup(
     }
     zip.finish()
         .map_err(|e| StoreError::Encoding(e.to_string()))?;
+    verify_archive_sources(temp_zip)?;
     let sha256 = file_sha256(temp_zip)?;
     std::fs::rename(temp_zip, dest)?;
     Ok(BackupManifest {
@@ -110,6 +116,88 @@ fn write_backup(
         sha256,
         sources,
     })
+}
+
+fn validate_backup_destination(store: &ProjectStore, dest: &Path) -> Result<(), StoreError> {
+    let project_dir = store.path().parent().ok_or_else(|| {
+        StoreError::Encoding("project database path has no parent directory".into())
+    })?;
+    let project_abs = normalize_path(project_dir);
+    let db_abs = normalize_path(store.path());
+    let dest_abs = normalize_path(dest);
+    if dest_abs == db_abs {
+        return Err(StoreError::Encoding(
+            "backup destination cannot be the project database".into(),
+        ));
+    }
+    let sources_abs = project_abs.join("sources");
+    if dest_abs.starts_with(&sources_abs) {
+        return Err(StoreError::Encoding(
+            "backup destination cannot be inside sources/".into(),
+        ));
+    }
+    if dest_abs.starts_with(&project_abs) && !dest_abs.starts_with(project_abs.join("backups")) {
+        return Err(StoreError::Encoding(
+            "backup destination inside the project must be under backups/".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn normalize_path(path: &Path) -> PathBuf {
+    if let Ok(canonical) = std::fs::canonicalize(path) {
+        return canonical;
+    }
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|dir| dir.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
+    };
+    if let (Some(parent), Some(name)) = (absolute.parent(), absolute.file_name())
+        && let Ok(parent) = std::fs::canonicalize(parent)
+    {
+        return parent.join(name);
+    }
+    absolute
+}
+
+fn verify_archive_sources(archive: &Path) -> Result<(), StoreError> {
+    let file = File::open(archive)?;
+    let mut zip = ZipArchive::new(file).map_err(|e| StoreError::Encoding(e.to_string()))?;
+    for index in 0..zip.len() {
+        let mut entry = zip
+            .by_index(index)
+            .map_err(|e| StoreError::Encoding(e.to_string()))?;
+        let name = entry
+            .name()
+            .map_err(|e| StoreError::Encoding(e.to_string()))?
+            .to_string();
+        let Some(hash_name) = name.strip_prefix("sources/") else {
+            continue;
+        };
+        let expected = Sha256::from_str(hash_name)
+            .map_err(|_| StoreError::Encoding("archived source name is not a SHA-256".into()))?;
+        let mut hasher = Sha256Hasher::new();
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let read = entry.read(&mut buffer)?;
+            if read == 0 {
+                break;
+            }
+            let chunk = buffer
+                .get(..read)
+                .ok_or_else(|| StoreError::Encoding("short read buffer".into()))?;
+            hasher.update(chunk);
+        }
+        if hasher.finish() != expected {
+            return Err(StoreError::TamperDetected(
+                "source file hash mismatch after compression".into(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn copy_file_to<W: Write>(writer: &mut W, path: &Path) -> Result<(), StoreError> {

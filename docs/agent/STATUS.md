@@ -32,6 +32,7 @@ Cập nhật: 2026-12-31.
 | P5.1 | Export plan, xlsx writer an toàn (T22), giới hạn ô/15 chữ số | xem commit P5.1 |
 | P5.1 fix | Tên sheet theo quy tắc Excel (UTF-16, ký tự cấm, unique không phân biệt hoa thường), Invalid ghi marker + loss, giới hạn ô đếm UTF-16 | xem commit P5.1 fix |
 | P5.2 | Reread verification bằng calamine, atomic publish, chặn source path/hash, split sheet, stale plan, backup/restore project | xem commit P5.2 |
+| P5.2 fix | Verify chấp nhận ô/dòng cuối Missing; chặn backup vào file nội bộ ngoài backups/; kiểm SHA-256 source trước/sau nén | xem commit P5.2 fix |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
@@ -115,6 +116,7 @@ Cập nhật: 2026-12-31.
   - Chặn destination trùng source path hoặc khớp source hash (`protected_paths`/`protected_hashes`) trước khi ghi.
   - Sheet >1.048.575 dòng được split thành `Tên (2)`, `Tên (3)`...; plan lưu binding revision/decision và `check_plan_current()` trả EXP-7004 khi dữ liệu đổi (T28).
   - Backup project: SQLite online backup API + `sources/` vào zip, `backup_to()` ghi audit `BackupCreated`; restore verify hash từng source, `integrity_check`, audit/chunk verification rồi atomic rename thư mục.
+  - P5.2 fix: verify chấp nhận dòng/ô cuối vắng mặt như Missing; backup từ chối destination là project.db, nằm trong sources/ hoặc file nội bộ ngoài backups/; kiểm Sha256 source trước khi nén và đọc lại archive sau khi nén, mismatch trả TamperDetected và không tạo archive.
 - Export (P5.1):
   - `acc-export` định nghĩa `ExportData`/`ExportSheet`/`ExportColumn`/`ExportOptions`/`ExportPlan`/`Destination`/`ExportManifest`; `plan()` kiểm sheet rỗng/trùng tên, số cột dòng, độ dài text tối đa 32.767 ký tự (EXP-7003 báo tọa độ, không chứa giá trị).
   - `write_verified()` ghi xlsx bằng `rust_xlsxwriter`, mọi Text/Code dùng `write_string` nên chuỗi bắt đầu `=` vẫn là chuỗi (T22); Number/Decimal/Money ≤15 chữ số có nghĩa ghi number cell, >15 chữ số ghi text và ghi vào `plan.losses` để người dùng xác nhận; Date/DateTime ghi text ISO; Missing ghi ô trống.

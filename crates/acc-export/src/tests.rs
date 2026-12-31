@@ -340,3 +340,28 @@ fn sheet_split_names_fit_excel_limit() {
     assert!(utf16_len(&split) <= 31);
     assert!(split.ends_with(" (2)"));
 }
+
+#[test]
+fn trailing_missing_cells_and_rows_verify_successfully() {
+    let plan = sample_plan(vec![
+        vec![
+            Normalized::Text("row1".into()),
+            Normalized::Decimal(
+                rust_decimal::Decimal::from_str("1").unwrap_or_else(|e| panic!("decimal: {e}")),
+            ),
+            Normalized::Missing,
+        ],
+        vec![
+            Normalized::Missing,
+            Normalized::Missing,
+            Normalized::Missing,
+        ],
+    ]);
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("tempdir: {e}"));
+    let path = dir.path().join("out.xlsx");
+    let manifest = write_verified(&plan, &Destination::new(&path), &CancelToken::new())
+        .unwrap_or_else(|e| panic!("write failed: {e}"));
+    assert_eq!(manifest.sheets.first().map(|s| s.rows), Some(3));
+    let reread = verify_workbook(&path, &plan).unwrap_or_else(|e| panic!("verify failed: {e}"));
+    assert_eq!(manifest.sheets, reread);
+}

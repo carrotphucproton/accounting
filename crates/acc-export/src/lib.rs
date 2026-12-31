@@ -554,11 +554,11 @@ fn verify_workbook(path: &Path, plan: &ExportPlan) -> Result<Vec<SheetManifest>,
             .map_err(|e| ExportError::new(EXP_7002, format!("read sheet failed: {e}")))?;
         let rows = range.rows().collect::<Vec<_>>();
         let expected_rows = planned.rows.len() + 1;
-        if rows.len() != expected_rows {
+        if rows.len() > expected_rows {
             return Err(ExportError::new(
                 EXP_7002,
                 format!(
-                    "sheet {} row count differs: got {}, expected {expected_rows}",
+                    "sheet {} has more rows than planned: got {}, expected at most {expected_rows}",
                     planned.name,
                     rows.len()
                 ),
@@ -586,12 +586,10 @@ fn verify_workbook(path: &Path, plan: &ExportPlan) -> Result<Vec<SheetManifest>,
             update_string_hash(&mut hasher, header);
         }
         for (row_index, expected) in planned.rows.iter().enumerate() {
-            let actual_row = rows
-                .get(row_index + 1)
-                .ok_or_else(|| ExportError::new(EXP_7002, "data row missing after reopen"))?;
+            let actual_row = rows.get(row_index + 1);
             hasher.update(b"row;");
             for (column_index, cell) in expected.iter().enumerate() {
-                let actual = actual_row.get(column_index);
+                let actual = actual_row.and_then(|row| row.get(column_index));
                 if !cell_matches(cell, actual) {
                     return Err(ExportError::new(
                         EXP_7002,

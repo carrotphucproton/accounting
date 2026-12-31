@@ -1,5 +1,5 @@
 use acc_model::Sha256;
-use acc_store::{AuditEntry, ProjectStore, StoreError, restore_project};
+use acc_store::{AuditEntry, ProjectStore, StoreError, backup_project, restore_project};
 use serde_json::json;
 
 fn tempdir() -> tempfile::TempDir {
@@ -37,7 +37,7 @@ fn backup_restores_database_and_sources_verified() {
     std::fs::write(sources_dir.join(source_hash.to_string()), source_bytes)
         .unwrap_or_else(|e| panic!("source write: {e}"));
 
-    let archive = dir.path().join("backup.zip");
+    let archive = dir.path().join("backups").join("backup.zip");
     let manifest = match store.backup_to(&archive, "2026-12-31T00:01:00Z", "user", "0.1.0") {
         Ok(m) => m,
         Err(e) => panic!("backup: {e}"),
@@ -71,4 +71,43 @@ fn backup_restores_database_and_sources_verified() {
     let err = restore_project(&archive, &restored_dir).err();
     let err = err.unwrap_or_else(|| panic!("expected existing destination error"));
     assert!(matches!(err, StoreError::Encoding(_)));
+
+    let db_dest = dir.path().join("project.db");
+    assert!(matches!(
+        backup_project(&store, &db_dest),
+        Err(StoreError::Encoding(_))
+    ));
+    let source_dest = dir.path().join("sources").join("copy.zip");
+    assert!(matches!(
+        backup_project(&store, &source_dest),
+        Err(StoreError::Encoding(_))
+    ));
+    let export_dest = dir.path().join("exports").join("backup.zip");
+    assert!(matches!(
+        backup_project(&store, &export_dest),
+        Err(StoreError::Encoding(_))
+    ));
+    assert!(!source_dest.exists());
+    assert!(!export_dest.exists());
+}
+
+#[test]
+fn backup_refuses_tampered_source_and_leaves_no_archive() {
+    let dir = tempdir();
+    let db = dir.path().join("project.db");
+    let store = match ProjectStore::open(&db) {
+        Ok(s) => s,
+        Err(e) => panic!("open: {e}"),
+    };
+    let sources_dir = dir.path().join("sources");
+    std::fs::create_dir_all(&sources_dir).unwrap_or_else(|e| panic!("sources dir: {e}"));
+    let claimed = Sha256::digest(b"expected-content");
+    std::fs::write(sources_dir.join(claimed.to_string()), b"tampered-content")
+        .unwrap_or_else(|e| panic!("source write: {e}"));
+    let archive = dir.path().join("backups").join("backup.zip");
+    let err = backup_project(&store, &archive)
+        .err()
+        .unwrap_or_else(|| panic!("expected tampered source error"));
+    assert!(matches!(err, StoreError::TamperDetected(_)));
+    assert!(!archive.exists());
 }
