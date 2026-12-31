@@ -340,6 +340,8 @@ pub struct RunResult {
     pub outcomes_b: Vec<RowOutcome>,
     pub groups: Vec<MatchGroup>,
     #[serde(default)]
+    pub candidates: Vec<Candidate>,
+    #[serde(default)]
     pub diagnostics: Vec<Box<str>>,
 }
 

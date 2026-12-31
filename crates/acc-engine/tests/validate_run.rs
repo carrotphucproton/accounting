@@ -129,6 +129,7 @@ fn outcomes_all_unmatched() -> RunResult {
             },
         ],
         groups: Vec::new(),
+        candidates: Vec::new(),
         diagnostics: Vec::new(),
     }
 }

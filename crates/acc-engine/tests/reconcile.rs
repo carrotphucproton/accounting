@@ -453,3 +453,58 @@ fn other_identity_pass_key_mismatch_blocks_auto_confirm() {
     assert_eq!(oa.get(&RowId(0)), Some(&Outcome::PendingReview));
     assert_eq!(ob.get(&RowId(0)), Some(&Outcome::PendingReview));
 }
+
+#[test]
+fn fuzzy_candidates_are_potential_only_and_never_confirm() {
+    let mut cfg = config(
+        10,
+        20,
+        vec![pass("p1", PassKind::Exact, vec![key("no", "no")], None)],
+    );
+    cfg.fuzzy = Some(acc_model::FuzzyConfig {
+        enabled: true,
+        top_k: 5,
+        block: vec!["amount".into()],
+        min_score: 0.75,
+    });
+    let a = view(10, &[("INV-001", "100")]);
+    let b = view(20, &[("INV-002", "100")]);
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    let result =
+        reconcile(&valid, &a, &b, &[], &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    let (oa, ob) = outcome_map(&result);
+    assert_eq!(oa.get(&RowId(0)), Some(&Outcome::Potential));
+    assert_eq!(ob.get(&RowId(0)), Some(&Outcome::Potential));
+    assert!(result.groups.is_empty());
+    assert_eq!(result.candidates.len(), 1);
+    let cand = result
+        .candidates
+        .first()
+        .unwrap_or_else(|| panic!("no candidate"));
+    assert!(cand.score >= 0.75);
+    assert!(cand.signals.contains(&acc_model::Signal::AmountEqual));
+}
+
+#[test]
+fn fuzzy_below_min_score_leaves_unmatched() {
+    let mut cfg = config(
+        10,
+        20,
+        vec![pass("p1", PassKind::Exact, vec![key("no", "no")], None)],
+    );
+    cfg.fuzzy = Some(acc_model::FuzzyConfig {
+        enabled: true,
+        top_k: 5,
+        block: vec!["amount".into()],
+        min_score: 0.99,
+    });
+    let a = view(10, &[("INV-001", "100")]);
+    let b = view(20, &[("INV-002", "100")]);
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    let result =
+        reconcile(&valid, &a, &b, &[], &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    let (oa, ob) = outcome_map(&result);
+    assert_eq!(oa.get(&RowId(0)), Some(&Outcome::Unmatched));
+    assert_eq!(ob.get(&RowId(0)), Some(&Outcome::Unmatched));
+    assert!(result.candidates.is_empty());
+}

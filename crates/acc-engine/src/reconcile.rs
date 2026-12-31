@@ -1,9 +1,9 @@
 use crate::config::ValidConfig;
 use crate::rules::RuleError;
 use acc_model::{
-    CancelToken, ColumnPair, ComparePair, DatasetView, FieldDiff, GroupId, KeyPair, MatchGroup,
-    MatchKind, Normalized, Origin, Outcome, PassId, PassKind, Proof, Rejection, ReviewState,
-    RowClass, RowId, RowOutcome, RunResult, Sha256, SumCheck,
+    CancelToken, Candidate, ColumnPair, ComparePair, DatasetView, FieldDiff, GroupId, KeyPair,
+    MatchGroup, MatchKind, Normalized, Origin, Outcome, PassId, PassKind, Proof, Rejection,
+    ReviewState, RowClass, RowId, RowOutcome, RunResult, Sha256, Signal, SumCheck,
 };
 use rust_decimal::Decimal;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -651,6 +651,205 @@ fn run_group_stage(
     }
 }
 
+fn text_similarity(a: &str, b: &str) -> f32 {
+    let ca: Vec<char> = a.chars().collect();
+    let cb: Vec<char> = b.chars().collect();
+    if ca.is_empty() && cb.is_empty() {
+        return 1.0;
+    }
+    let max_len = ca.len().max(cb.len());
+    let mut prev: Vec<usize> = (0..=cb.len()).collect();
+    let mut curr = vec![0usize; cb.len() + 1];
+    for (i, x) in ca.iter().enumerate() {
+        if let Some(first) = curr.first_mut() {
+            *first = i + 1;
+        }
+        for (j, y) in cb.iter().enumerate() {
+            let cost = usize::from(x != y);
+            let deletion = prev.get(j + 1).copied().unwrap_or(usize::MAX);
+            let insertion = curr.get(j).copied().unwrap_or(usize::MAX);
+            let substitution = prev.get(j).copied().unwrap_or(usize::MAX) + cost;
+            let value = deletion.min(insertion).min(substitution);
+            if let Some(slot) = curr.get_mut(j + 1) {
+                *slot = value;
+            }
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    let dist = prev.get(cb.len()).copied().unwrap_or(0);
+    let dist_f = u16::try_from(dist).map(f32::from).unwrap_or(f32::MAX);
+    let max_f = u16::try_from(max_len).map(f32::from).unwrap_or(f32::MAX);
+    let score = 1.0f32 - (dist_f / max_f.max(1.0));
+    score.clamp(0.0, 1.0)
+}
+
+fn fuzzy_block_key(
+    view: &DatasetView,
+    row: usize,
+    block: &[Box<str>],
+    pass_keys: &[KeyPair],
+    side_a: bool,
+) -> Option<String> {
+    if !block.is_empty() {
+        let mut out = String::new();
+        for header in block {
+            let value = value_by_header(view, header, row);
+            out.push_str(&key_component(&value, "strict")?);
+            out.push('\u{1f}');
+        }
+        return Some(out);
+    }
+    let pair = pass_keys.first()?;
+    let header = if side_a { &pair.a } else { &pair.b };
+    let value = value_by_header(view, header, row);
+    let key = key_component(&value, "strict")?;
+    let prefix: String = key.chars().take(3).collect();
+    Some(prefix)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_fuzzy_candidates(
+    cfg: &ValidConfig,
+    a: &DatasetView,
+    b: &DatasetView,
+    outcomes_a: &BTreeMap<RowId, Outcome>,
+    outcomes_b: &BTreeMap<RowId, Outcome>,
+    locked_a: &BTreeSet<usize>,
+    locked_b: &BTreeSet<usize>,
+    cancel: &CancelToken,
+) -> Result<(Vec<Candidate>, Vec<Box<str>>), RuleError> {
+    let Some(fuzzy) = cfg.config().fuzzy.as_ref() else {
+        return Ok((Vec::new(), Vec::new()));
+    };
+    if !fuzzy.enabled {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let pass_keys = cfg
+        .config()
+        .passes
+        .first()
+        .map(|p| p.keys.clone())
+        .unwrap_or_default();
+    let mut blocks_a: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    let mut blocks_b: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for row in 0..a.dataset.row_classes.len() {
+        if a.dataset.row_classes.get(row) != Some(&RowClass::Data) || locked_a.contains(&row) {
+            continue;
+        }
+        let id = RowId(u32::try_from(row).unwrap_or(0));
+        if outcomes_a.get(&id) != Some(&Outcome::Unmatched) {
+            continue;
+        }
+        if let Some(key) = fuzzy_block_key(a, row, &fuzzy.block, &pass_keys, true) {
+            blocks_a.entry(key).or_default().push(row);
+        }
+    }
+    for row in 0..b.dataset.row_classes.len() {
+        if b.dataset.row_classes.get(row) != Some(&RowClass::Data) || locked_b.contains(&row) {
+            continue;
+        }
+        let id = RowId(u32::try_from(row).unwrap_or(0));
+        if outcomes_b.get(&id) != Some(&Outcome::Unmatched) {
+            continue;
+        }
+        if let Some(key) = fuzzy_block_key(b, row, &fuzzy.block, &pass_keys, false) {
+            blocks_b.entry(key).or_default().push(row);
+        }
+    }
+    let mut diagnostics: Vec<Box<str>> = Vec::new();
+    let mut all: Vec<Candidate> = Vec::new();
+    let key_header_a = pass_keys.first().map(|k| k.a.clone());
+    let key_header_b = pass_keys.first().map(|k| k.b.clone());
+    let amount_compare = group_numeric_compare(cfg).map(|(c, _)| c);
+    for (block, rows_a) in &blocks_a {
+        let Some(rows_b) = blocks_b.get(block) else {
+            continue;
+        };
+        let product = rows_a.len().saturating_mul(rows_b.len());
+        if product > 25_000_000 {
+            diagnostics.push(format!("fuzzy block skipped: {product} pairs").into());
+            continue;
+        }
+        for ra in rows_a {
+            if ra % 4096 == 0 && cancel.is_cancelled() {
+                return Err(RuleError::new("RES-6001", "cancelled"));
+            }
+            for rb in rows_b {
+                let mut score = 0.0f32;
+                let mut signals = Vec::new();
+                if let (Some(ha), Some(hb)) = (&key_header_a, &key_header_b) {
+                    let va = value_by_header(a, ha, *ra);
+                    let vb = value_by_header(b, hb, *rb);
+                    let sa = key_component(&va, "strict").unwrap_or_default();
+                    let sb = key_component(&vb, "strict").unwrap_or_default();
+                    let sim = text_similarity(&sa, &sb);
+                    score = sim * 0.7;
+                    signals.push(Signal::KeySimilar);
+                }
+                if let Some(compare) = &amount_compare {
+                    let va = value_by_header(a, &compare.a, *ra);
+                    let vb = value_by_header(b, &compare.b, *rb);
+                    if let (Some(x), Some(y)) = (
+                        decimal_at(a, &compare.a, *ra),
+                        decimal_at(b, &compare.b, *rb),
+                    ) && (x - y).abs() <= compare.tolerance
+                    {
+                        score = (score + 0.2).min(1.0);
+                        signals.push(Signal::AmountEqual);
+                    }
+                    if matches!(va, Normalized::Date(_)) && matches!(vb, Normalized::Date(_)) {
+                        signals.push(Signal::DateClose);
+                    }
+                }
+                if score >= fuzzy.min_score {
+                    all.push(Candidate {
+                        a: RowId(u32::try_from(*ra).unwrap_or(0)),
+                        b: RowId(u32::try_from(*rb).unwrap_or(0)),
+                        score,
+                        signals,
+                    });
+                }
+            }
+        }
+    }
+    all.sort_by(|left, right| {
+        right
+            .score
+            .partial_cmp(&left.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(left.a.cmp(&right.a))
+            .then(left.b.cmp(&right.b))
+    });
+    let top_k = usize::from(fuzzy.top_k);
+    let mut selected: BTreeMap<(RowId, RowId), Candidate> = BTreeMap::new();
+    let mut count_a: BTreeMap<RowId, usize> = BTreeMap::new();
+    for cand in &all {
+        let count = count_a.entry(cand.a).or_default();
+        if *count < top_k {
+            selected.insert((cand.a, cand.b), cand.clone());
+            *count += 1;
+        }
+    }
+    let mut count_b: BTreeMap<RowId, usize> = BTreeMap::new();
+    for cand in &all {
+        let count = count_b.entry(cand.b).or_default();
+        if *count < top_k {
+            selected.insert((cand.a, cand.b), cand.clone());
+            *count += 1;
+        }
+    }
+    let mut selected: Vec<Candidate> = selected.into_values().collect();
+    selected.sort_by(|left, right| {
+        right
+            .score
+            .partial_cmp(&left.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(left.a.cmp(&right.a))
+            .then(left.b.cmp(&right.b))
+    });
+    Ok((selected, diagnostics))
+}
+
 /// Reconcile exact/composite/normalized passes and the group stage.
 pub fn reconcile(
     cfg: &ValidConfig,
@@ -934,13 +1133,32 @@ pub fn reconcile(
                 .iter()
                 .all(|row| !matches!(outcomes_b.get(row), Some(Outcome::Ambiguous)))
     });
+    let (candidates, diagnostics) = run_fuzzy_candidates(
+        cfg,
+        a,
+        b,
+        &outcomes_a,
+        &outcomes_b,
+        &locked_a,
+        &locked_b,
+        cancel,
+    )?;
+    for candidate in &candidates {
+        if outcomes_a.get(&candidate.a) == Some(&Outcome::Unmatched) {
+            outcomes_a.insert(candidate.a, Outcome::Potential);
+        }
+        if outcomes_b.get(&candidate.b) == Some(&Outcome::Unmatched) {
+            outcomes_b.insert(candidate.b, Outcome::Potential);
+        }
+    }
     let outcomes_a = build_outcomes(a, outcomes_a);
     let outcomes_b = build_outcomes(b, outcomes_b);
     let result = RunResult {
         outcomes_a,
         outcomes_b,
         groups,
-        diagnostics: Vec::new(),
+        candidates,
+        diagnostics,
     };
     let report = crate::validate_run(cfg, a, b, &result);
     if !report.is_valid() {

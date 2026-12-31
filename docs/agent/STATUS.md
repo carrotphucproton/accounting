@@ -25,12 +25,13 @@ Cập nhật: 2026-12-30.
 | P3.4 | `reconcile` exact/composite/normalized passes, guard key, contradiction, differential vs oracle | xem commit P3.4 |
 | P3.5 | Group stage 1:N sum check + contradiction identity pass | xem commit P3.5 |
 | P3.5b | `cross_check` DoubleClaim, `apply_cross_check`, `validate_run_group` I11 (T27) | xem commit P3.5b |
+| P3.6 | Fuzzy candidates (blocking, score, top-K, Potential, never confirms) | xem commit P3.6 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P3.6**: fuzzy candidates.
+- **P3.7**: golden gate and performance.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -88,6 +89,11 @@ Cập nhật: 2026-12-30.
   - 15 built-in rule id theo architecture/07; `Q-SCHEMA-DIFF` trả `Skipped` vì chưa có bảng so sánh; `Q-TAXID-SHAPE` chỉ chạy khi cấu hình cột; `Q-ZERO-LOST-RISK` thấy sparse metadata (build_dataset ghi Number + number_format cho cột Code); `Q-DUP-KEY` ghép tuple nhiều cột và phát 1 finding/nhóm; `Q-CODE-ZERO` chỉ bắn khi có >=2 chuỗi khác nhau; `Q-OUTLIER-MAD` dùng ngưỡng xấp xỉ 3*MAD (chưa phải robust z-score đầy đủ); `Q-NAME-VARIANT` finding chưa có cell refs chi tiết.
   - `RuleConfig` hiện có rule/severity/columns/params; rule JSON declarative đầy đủ để P2.3.
   - `inspect` kiểm tra trùng id/thiếu phụ thuộc/chu trình `depends_on` (VAL-3003/VAL-3004), sắp topo trước priority/id; cancel được kiểm tra định kỳ mỗi 4096 dòng trong các vòng lặp row và trả `RES-6001`.
+- Reconciliation fuzzy (P3.6):
+  - `RunResult.candidates` và `run_fuzzy_candidates` chạy cho dòng còn Unmatched: block theo `fuzzy.block` hoặc prefix 3 ký tự key pass đầu; similarity Levenshtein trên text key + bonus AmountEqual; top-K theo union mỗi phía; candidate >= minScore -> outcome Potential, không tạo MatchGroup.
+  - Block > 25,000,000 cặp bị bỏ qua và ghi diagnostic; không có flag NotSearched riêng.
+  - Test candidate Potential không confirm và dưới minScore -> Unmatched.
+  - Giới hạn: chưa dùng Jaro-Winkler/Damerau đầy đủ; chưa có date-window blocking/score, chưa lưu candidates vào store, chưa nối review/decision.
 - Reconciliation run group (P3.5b):
   - `cross_check(runs)` gom A RowId xuất hiện ở group paired (Matched/GroupMatched/PendingReview) trong ≥2 run, trả `RunDelta` DoubleClaim -> PendingReview cho từng group; `apply_cross_check` hạ group về NeedsReview và outcomes PendingReview.
   - `validate_run_group(runs)` kiểm I11: một A RowId không được auto-confirmed ở ≥2 run; test T27 trước/sau apply.
