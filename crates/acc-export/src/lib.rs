@@ -97,10 +97,8 @@ pub fn plan(data: &ExportData, _opts: &ExportOptions) -> Result<ExportPlan, Expo
     let mut sheets = Vec::with_capacity(data.sheets.len());
     let mut losses = Vec::new();
     for sheet in &data.sheets {
-        if sheet.name.is_empty() {
-            return Err(ExportError::new(EXP_7003, "sheet name is empty"));
-        }
-        if !seen.insert(sheet.name.clone()) {
+        validate_sheet_name(&sheet.name)?;
+        if !seen.insert(sheet.name.to_lowercase()) {
             return Err(ExportError::new(
                 EXP_7003,
                 format!("duplicate sheet name: {}", sheet.name),
@@ -149,6 +147,14 @@ pub fn plan(data: &ExportData, _opts: &ExportOptions) -> Result<ExportPlan, Expo
                         column_index + 1
                     ));
                 }
+                if matches!(cell, Normalized::Invalid(_)) {
+                    losses.push(format!(
+                        "{}!R{}C{} invalid value exported as text marker",
+                        sheet.name,
+                        row_index + 2,
+                        column_index + 1
+                    ));
+                }
             }
         }
         sheets.push(PlannedSheet {
@@ -158,6 +164,36 @@ pub fn plan(data: &ExportData, _opts: &ExportOptions) -> Result<ExportPlan, Expo
         });
     }
     Ok(ExportPlan { sheets, losses })
+}
+
+fn validate_sheet_name(name: &str) -> Result<(), ExportError> {
+    let units = name.encode_utf16().count();
+    if !(1..=31).contains(&units) {
+        return Err(ExportError::new(
+            EXP_7003,
+            format!("sheet name must be 1..=31 UTF-16 code units, got {units}"),
+        ));
+    }
+    if name
+        .chars()
+        .any(|c| matches!(c, '[' | ']' | ':' | '*' | '?' | '/' | '\\'))
+    {
+        return Err(ExportError::new(
+            EXP_7003,
+            "sheet name contains an Excel-forbidden character",
+        ));
+    }
+    if name.starts_with('\'') || name.ends_with('\'') {
+        return Err(ExportError::new(
+            EXP_7003,
+            "sheet name cannot start or end with an apostrophe",
+        ));
+    }
+    Ok(())
+}
+
+fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
 }
 
 fn check_cell(
@@ -173,7 +209,7 @@ fn check_cell(
 }
 
 fn check_text(sheet: &str, row: usize, column: usize, text: &str) -> Result<(), ExportError> {
-    if text.chars().count() > MAX_CELL_TEXT {
+    if utf16_len(text) > MAX_CELL_TEXT {
         return Err(ExportError::new(
             EXP_7003,
             format!(
@@ -324,7 +360,7 @@ fn write_row(
             }
             Normalized::Invalid(_) => {
                 worksheet
-                    .write_string(row_number, column, "")
+                    .write_string(row_number, column, "[invalid]")
                     .map_err(|e| ExportError::new(EXP_7001, e.to_string()))?;
             }
         }
