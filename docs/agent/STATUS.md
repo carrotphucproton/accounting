@@ -95,7 +95,10 @@ Cập nhật: 2026-12-30.
   - `acc-model::patch`: `PatchSetId`, `PatchKind`, `PatchOp` (SetCell/ExcludeRow/RestoreRow), `PatchSet`, `AppliedPatch`; thêm `RowClass::Excluded`.
   - `apply_patch` all-or-nothing trên clone view, kiểm dataset id, cell/row hash precondition (`PAT-4001`), normalize new value theo cột, trả inverse ops và revision+1, hash before/after; `cell_hash`/`row_hash`/`dataset_hash` deterministic trên normalized value + row class.
   - Test T19 apply/undo/redo hash trở lại chính xác, stale hash bị từ chối, all-ops-none, Exclude/Restore round-trip.
-  - Giới hạn: inverse text giữ byte-exact; numeric/date inverse đi qua normalized nên raw có thể khác representation ban đầu; chưa check rule version, chưa lưu PatchSet/audit/redo stack vào store; row exclusion dùng RowClass::Excluded nên reconcile coi là excluded.
+  - Inverse SetCell dùng `PatchOp::SetCellExact` lưu `Normalized` nguyên vẹn (Decimal/i64/Date/Text), không ép qua f64/i32; test Decimal `12345678901234567890.123456789` và integer `5_000_000_000` undo khớp hash.
+  - ExcludeRow chỉ cho `RowClass::Data`; TotalRow/Blank bị từ chối và không đổi hash; patch rỗng bị từ chối.
+  - Hỗ trợ Decimal cột có currency và Money column với `RawValue::Number`/`Text`; hash inverse lấy từ giá trị thực sau khi set.
+  - Giới hạn: chưa check rule version, chưa lưu PatchSet/audit/redo stack vào store; row exclusion dùng RowClass::Excluded nên reconcile coi là excluded.
 - Reconciliation golden/perf (P3.7):
   - `tests/golden_gate.rs` kiểm zero false auto-confirmed với đúng dataset input từng case: kiểm group 1:1/1:N, pass/group autoConfirm, diffs rỗng, pass key + guard key duy nhất 1:1, compare field present/equal tolerance, outcomes khớp Matched/GroupMatched.
   - Case curated: duplicate key, unique pair, guard collision X-1/X1, composite key trùng một phần, identity pass thứ hai lệch -> PendingReview, group sum lệch -> Conflict, group shared field lệch -> Conflict, fuzzy chỉ Potential.

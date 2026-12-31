@@ -87,26 +87,6 @@ pub fn dataset_hash(view: &DatasetView) -> Sha256 {
     Sha256::digest_canonical(&refs)
 }
 
-fn raw_from_normalized(value: &Normalized) -> RawValue {
-    match value {
-        Normalized::Missing => RawValue::Empty,
-        Normalized::Text(s) | Normalized::Code(s) => RawValue::Text(s.clone()),
-        Normalized::Integer(n) => {
-            RawValue::Number(f64::from(i32::try_from(*n).unwrap_or(i32::MAX)))
-        }
-        Normalized::Decimal(n) => {
-            RawValue::Number(n.to_string().parse::<f64>().unwrap_or(f64::NAN))
-        }
-        Normalized::Money { amount, .. } => {
-            RawValue::Number(amount.to_string().parse::<f64>().unwrap_or(f64::NAN))
-        }
-        Normalized::Date(d) => RawValue::IsoDateTime(d.to_string().into()),
-        Normalized::DateTime(d) => RawValue::IsoDateTime(d.to_string().into()),
-        Normalized::Bool(b) => RawValue::Bool(*b),
-        Normalized::Invalid(_) => RawValue::Empty,
-    }
-}
-
 fn set_value(
     view: &mut DatasetView,
     col_idx: usize,
@@ -134,6 +114,9 @@ fn set_value(
         }
         (ColumnValues::Decimal(v), Normalized::Integer(n)) => {
             v.get_mut(row).map(|slot| *slot = Some(Decimal::from(*n)))
+        }
+        (ColumnValues::Decimal(v), Normalized::Money { amount, .. }) => {
+            v.get_mut(row).map(|slot| *slot = Some(*amount))
         }
         (ColumnValues::Money(v), Normalized::Money { amount, .. }) => {
             v.get_mut(row).map(|slot| *slot = Some(*amount))
@@ -163,6 +146,9 @@ fn set_value(
 pub fn apply_patch(view: &DatasetView, patch: &PatchSet) -> Result<AppliedPatch, RuleError> {
     if patch.dataset != view.dataset.id {
         return Err(err("PAT-4001", "patch targets another dataset"));
+    }
+    if patch.ops.is_empty() {
+        return Err(err("PAT-4001", "patch has no operations"));
     }
     let before_hash = dataset_hash(view);
     let mut next = view.clone();
@@ -208,14 +194,46 @@ pub fn apply_patch(view: &DatasetView, patch: &PatchSet) -> Result<AppliedPatch,
                 if matches!(normalized, Normalized::Invalid(_)) {
                     return Err(err("PAT-4001", "new value is invalid"));
                 }
-                let old_raw = raw_from_normalized(&old_value);
                 set_value(&mut next, col_idx, row_idx, &normalized)?;
-                let new_hash = Sha256::digest(value_canonical(&normalized).as_bytes());
-                inverse_ops.push(PatchOp::SetCell {
+                let new_hash =
+                    Sha256::digest(value_canonical(&value_at(&next, col_idx, row_idx)).as_bytes());
+                inverse_ops.push(PatchOp::SetCellExact {
                     row: *row,
                     column: *column,
                     expected: new_hash,
-                    new: old_raw,
+                    value: old_value,
+                });
+            }
+            PatchOp::SetCellExact {
+                row,
+                column,
+                expected,
+                value,
+            } => {
+                let Some(col_idx) = next.dataset.columns.iter().position(|c| &c.id == column)
+                else {
+                    return Err(err("PAT-4001", "column not found"));
+                };
+                let row_idx = row_index(*row);
+                if row_idx >= next.dataset.row_classes.len() {
+                    return Err(err("PAT-4001", "row not found"));
+                }
+                if next.dataset.row_classes.get(row_idx) == Some(&RowClass::Excluded) {
+                    return Err(err("PAT-4001", "row is excluded"));
+                }
+                let old_value = value_at(&next, col_idx, row_idx);
+                let old_hash = Sha256::digest(value_canonical(&old_value).as_bytes());
+                if old_hash != *expected {
+                    return Err(err("PAT-4001", "stale cell hash"));
+                }
+                set_value(&mut next, col_idx, row_idx, value)?;
+                let new_hash =
+                    Sha256::digest(value_canonical(&value_at(&next, col_idx, row_idx)).as_bytes());
+                inverse_ops.push(PatchOp::SetCellExact {
+                    row: *row,
+                    column: *column,
+                    expected: new_hash,
+                    value: old_value,
                 });
             }
             PatchOp::ExcludeRow {
@@ -227,8 +245,8 @@ pub fn apply_patch(view: &DatasetView, patch: &PatchSet) -> Result<AppliedPatch,
                 let Some(current_class) = next.dataset.row_classes.get(row_idx).copied() else {
                     return Err(err("PAT-4001", "row not found"));
                 };
-                if current_class == RowClass::Excluded {
-                    return Err(err("PAT-4001", "row already excluded"));
+                if current_class != RowClass::Data {
+                    return Err(err("PAT-4001", "only Data rows can be excluded"));
                 }
                 let current_hash =
                     row_hash(&next, *row).ok_or_else(|| err("PAT-4001", "row not found"))?;

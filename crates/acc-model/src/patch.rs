@@ -1,7 +1,8 @@
 //! Reversible patch sets for dataset edits.
 
 use crate::{
-    ColumnId, DatasetId, DatasetView, Origin, PatchSetId, RawValue, Revision, RowId, Sha256,
+    ColumnId, DatasetId, DatasetView, Normalized, Origin, PatchSetId, RawValue, Revision, RowId,
+    Sha256,
 };
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +22,12 @@ pub enum PatchOp {
         column: ColumnId,
         expected: Sha256,
         new: RawValue,
+    },
+    SetCellExact {
+        row: RowId,
+        column: ColumnId,
+        expected: Sha256,
+        value: Normalized,
     },
     ExcludeRow {
         row: RowId,

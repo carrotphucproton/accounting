@@ -157,3 +157,235 @@ fn exclude_and_restore_round_trip() {
         apply_patch(&applied.view, &applied.inverse).unwrap_or_else(|e| panic!("undo: {e:?}"));
     assert_eq!(dataset_hash(&undone.view), start_hash);
 }
+
+fn typed_view(columns: Vec<Column>, cells: Vec<ColumnData>, classes: Vec<RowClass>) -> DatasetView {
+    let n = u32::try_from(classes.len()).unwrap_or(0);
+    DatasetView {
+        dataset: Dataset {
+            id: DatasetId::from_u128(11),
+            sheet: SheetId::from_u128(12),
+            region: Region::new(0, 0, n.saturating_sub(1), 1).unwrap_or_else(|e| panic!("{e}")),
+            columns,
+            source_rows: (0..n).collect(),
+            row_classes: classes,
+            cells,
+            base_hash: acc_model::Sha256([0; 32]),
+        },
+        revision: Revision(0),
+        head_revision: Revision(0),
+    }
+}
+
+fn column(id: u128, header: &str, logical: acc_model::LogicalType, norm: NormSpec) -> Column {
+    Column {
+        id: ColumnId::from_u128(id),
+        source_col: u16::try_from(id).unwrap_or(0),
+        header: header.into(),
+        logical,
+        norm,
+    }
+}
+
+#[test]
+fn exact_inverse_preserves_large_decimal_and_integer() {
+    let large: rust_decimal::Decimal = "12345678901234567890.123456789".parse().unwrap_or_default();
+    let integer: i64 = 5_000_000_000;
+    let start = typed_view(
+        vec![
+            column(
+                1,
+                "amount",
+                acc_model::LogicalType::Decimal,
+                NormSpec::default(),
+            ),
+            column(
+                2,
+                "count",
+                acc_model::LogicalType::Integer,
+                NormSpec {
+                    profile: acc_model::ProfileId("integer".into()),
+                    ..NormSpec::default()
+                },
+            ),
+        ],
+        vec![
+            ColumnData {
+                values: ColumnValues::Decimal(vec![Some(large)]),
+                sparse: BTreeMap::new(),
+            },
+            ColumnData {
+                values: ColumnValues::Integer(vec![Some(integer)]),
+                sparse: BTreeMap::new(),
+            },
+        ],
+        vec![RowClass::Data],
+    );
+    let start_hash = dataset_hash(&start);
+    let dec_hash =
+        cell_hash(&start, &ColumnId::from_u128(1), RowId(0)).unwrap_or_else(|| panic!("hash"));
+    let dec_patch = PatchSet {
+        id: PatchSetId::from_u128(201),
+        dataset: DatasetId::from_u128(11),
+        kind: PatchKind::Forward,
+        ops: vec![PatchOp::SetCell {
+            row: RowId(0),
+            column: ColumnId::from_u128(1),
+            expected: dec_hash,
+            new: RawValue::Number(1.5),
+        }],
+        origin: Origin::System,
+        applied_revision: None,
+        reverts: None,
+    };
+    let applied = apply_patch(&start, &dec_patch).unwrap_or_else(|e| panic!("{e:?}"));
+    let undone = apply_patch(&applied.view, &applied.inverse).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(dataset_hash(&undone.view), start_hash);
+
+    let int_hash =
+        cell_hash(&start, &ColumnId::from_u128(2), RowId(0)).unwrap_or_else(|| panic!("hash"));
+    let int_patch = PatchSet {
+        id: PatchSetId::from_u128(202),
+        dataset: DatasetId::from_u128(11),
+        kind: PatchKind::Forward,
+        ops: vec![PatchOp::SetCell {
+            row: RowId(0),
+            column: ColumnId::from_u128(2),
+            expected: int_hash,
+            new: RawValue::Number(2.0),
+        }],
+        origin: Origin::System,
+        applied_revision: None,
+        reverts: None,
+    };
+    let applied = apply_patch(&start, &int_patch).unwrap_or_else(|e| panic!("{e:?}"));
+    let undone = apply_patch(&applied.view, &applied.inverse).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(dataset_hash(&undone.view), start_hash);
+}
+
+#[test]
+fn exclude_requires_data_and_undo_restores_hash() {
+    let base = view();
+    for class in [RowClass::TotalRow, RowClass::Blank] {
+        let mut v = base.clone();
+        if let Some(slot) = v.dataset.row_classes.first_mut() {
+            *slot = class;
+        }
+        let before = dataset_hash(&v);
+        let expected = row_hash(&v, RowId(0)).unwrap_or_else(|| panic!("hash"));
+        let patch = PatchSet {
+            id: PatchSetId::from_u128(301),
+            dataset: DatasetId::from_u128(10),
+            kind: PatchKind::Forward,
+            ops: vec![PatchOp::ExcludeRow {
+                row: RowId(0),
+                expected,
+                reason: "test".into(),
+            }],
+            origin: Origin::System,
+            applied_revision: None,
+            reverts: None,
+        };
+        assert_eq!(
+            apply_patch(&v, &patch).err().map(|e| e.code),
+            Some("PAT-4001")
+        );
+        assert_eq!(dataset_hash(&v), before);
+    }
+    let before = dataset_hash(&base);
+    let expected = row_hash(&base, RowId(0)).unwrap_or_else(|| panic!("hash"));
+    let patch = PatchSet {
+        id: PatchSetId::from_u128(302),
+        dataset: DatasetId::from_u128(10),
+        kind: PatchKind::Forward,
+        ops: vec![PatchOp::ExcludeRow {
+            row: RowId(0),
+            expected,
+            reason: "duplicate".into(),
+        }],
+        origin: Origin::System,
+        applied_revision: None,
+        reverts: None,
+    };
+    let applied = apply_patch(&base, &patch).unwrap_or_else(|e| panic!("{e:?}"));
+    let undone = apply_patch(&applied.view, &applied.inverse).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(dataset_hash(&undone.view), before);
+}
+
+#[test]
+fn empty_patch_is_rejected() {
+    let start = view();
+    let before = dataset_hash(&start);
+    let patch = PatchSet {
+        id: PatchSetId::from_u128(401),
+        dataset: DatasetId::from_u128(10),
+        kind: PatchKind::Forward,
+        ops: Vec::new(),
+        origin: Origin::System,
+        applied_revision: None,
+        reverts: None,
+    };
+    assert_eq!(
+        apply_patch(&start, &patch).err().map(|e| e.code),
+        Some("PAT-4001")
+    );
+    assert_eq!(dataset_hash(&start), before);
+}
+
+#[test]
+fn decimal_with_currency_and_money_columns_support_number_and_text() {
+    let money_norm = NormSpec {
+        decimal_separator: Some('.'),
+        currency: Some(acc_model::CurrencyCode::new("VND")),
+        ..NormSpec::default()
+    };
+    let start = typed_view(
+        vec![
+            column(
+                1,
+                "decimal_col",
+                acc_model::LogicalType::Decimal,
+                money_norm.clone(),
+            ),
+            column(2, "money_col", acc_model::LogicalType::Money, money_norm),
+        ],
+        vec![
+            ColumnData {
+                values: ColumnValues::Decimal(vec![Some("1.00".parse().unwrap_or_default())]),
+                sparse: BTreeMap::new(),
+            },
+            ColumnData {
+                values: ColumnValues::Money(vec![Some("1.00".parse().unwrap_or_default())]),
+                sparse: BTreeMap::new(),
+            },
+        ],
+        vec![RowClass::Data],
+    );
+    for (column_id, raw) in [
+        (1u128, RawValue::Number(5.0)),
+        (1, RawValue::Text("6.5".into())),
+        (2, RawValue::Number(7.0)),
+        (2, RawValue::Text("8.25".into())),
+    ] {
+        let view = start.clone();
+        let expected = cell_hash(&view, &ColumnId::from_u128(column_id), RowId(0))
+            .unwrap_or_else(|| panic!("hash"));
+        let patch = PatchSet {
+            id: PatchSetId::from_u128(500 + column_id),
+            dataset: DatasetId::from_u128(11),
+            kind: PatchKind::Forward,
+            ops: vec![PatchOp::SetCell {
+                row: RowId(0),
+                column: ColumnId::from_u128(column_id),
+                expected,
+                new: raw,
+            }],
+            origin: Origin::System,
+            applied_revision: None,
+            reverts: None,
+        };
+        let applied = apply_patch(&view, &patch).unwrap_or_else(|e| panic!("{e:?}"));
+        let undone =
+            apply_patch(&applied.view, &applied.inverse).unwrap_or_else(|e| panic!("undo: {e:?}"));
+        assert_eq!(dataset_hash(&undone.view), dataset_hash(&view));
+    }
+}
