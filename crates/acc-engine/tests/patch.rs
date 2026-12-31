@@ -389,3 +389,99 @@ fn decimal_with_currency_and_money_columns_support_number_and_text() {
         assert_eq!(dataset_hash(&undone.view), dataset_hash(&view));
     }
 }
+
+#[test]
+fn empty_cell_roundtrip_for_all_column_types() {
+    let cases: Vec<(Column, ColumnData, RawValue)> = vec![
+        (
+            column(1, "text", acc_model::LogicalType::Text, NormSpec::default()),
+            ColumnData {
+                values: ColumnValues::Text(vec![None]),
+                sparse: BTreeMap::new(),
+            },
+            RawValue::Text("x".into()),
+        ),
+        (
+            column(2, "code", acc_model::LogicalType::Code, NormSpec::default()),
+            ColumnData {
+                values: ColumnValues::Code(vec![None]),
+                sparse: BTreeMap::new(),
+            },
+            RawValue::Text("007".into()),
+        ),
+        (
+            column(
+                3,
+                "decimal",
+                acc_model::LogicalType::Decimal,
+                NormSpec::default(),
+            ),
+            ColumnData {
+                values: ColumnValues::Decimal(vec![None]),
+                sparse: BTreeMap::new(),
+            },
+            RawValue::Number(1.5),
+        ),
+        (
+            column(
+                4,
+                "date",
+                acc_model::LogicalType::Date,
+                NormSpec {
+                    date_pattern: Some("dd/MM/yyyy".into()),
+                    ..NormSpec::default()
+                },
+            ),
+            ColumnData {
+                values: ColumnValues::Date(vec![None]),
+                sparse: BTreeMap::new(),
+            },
+            RawValue::Text("01/02/2026".into()),
+        ),
+        (
+            column(
+                5,
+                "datetime",
+                acc_model::LogicalType::DateTime,
+                NormSpec::default(),
+            ),
+            ColumnData {
+                values: ColumnValues::DateTime(vec![None]),
+                sparse: BTreeMap::new(),
+            },
+            RawValue::IsoDateTime("2026-01-01T10:00:00".into()),
+        ),
+        (
+            column(6, "bool", acc_model::LogicalType::Bool, NormSpec::default()),
+            ColumnData {
+                values: ColumnValues::Bool(vec![None]),
+                sparse: BTreeMap::new(),
+            },
+            RawValue::Bool(true),
+        ),
+    ];
+    for (column, data, raw) in cases {
+        let column_id = column.id;
+        let start = typed_view(vec![column], vec![data], vec![RowClass::Data]);
+        let start_hash = dataset_hash(&start);
+        let expected = cell_hash(&start, &column_id, RowId(0)).unwrap_or_else(|| panic!("hash"));
+        let patch = PatchSet {
+            id: PatchSetId::from_u128(600),
+            dataset: DatasetId::from_u128(11),
+            kind: PatchKind::Forward,
+            ops: vec![PatchOp::SetCell {
+                row: RowId(0),
+                column: column_id,
+                expected,
+                new: raw,
+            }],
+            origin: Origin::System,
+            applied_revision: None,
+            reverts: None,
+        };
+        let applied = apply_patch(&start, &patch).unwrap_or_else(|e| panic!("{e:?}"));
+        let undone =
+            apply_patch(&applied.view, &applied.inverse).unwrap_or_else(|e| panic!("undo: {e:?}"));
+        assert_eq!(dataset_hash(&undone.view), start_hash);
+    }
+}

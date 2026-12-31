@@ -98,6 +98,7 @@ Cập nhật: 2026-12-30.
   - Inverse SetCell dùng `PatchOp::SetCellExact` lưu `Normalized` nguyên vẹn (Decimal/i64/Date/Text), không ép qua f64/i32; test Decimal `12345678901234567890.123456789` và integer `5_000_000_000` undo khớp hash.
   - ExcludeRow chỉ cho `RowClass::Data`; TotalRow/Blank bị từ chối và không đổi hash; patch rỗng bị từ chối.
   - Hỗ trợ Decimal cột có currency và Money column với `RawValue::Number`/`Text`; hash inverse lấy từ giá trị thực sau khi set.
+  - `set_value` xử lý `Normalized::Missing` và `Invalid(MissingValue)` cho mọi ColumnValues bằng cách xoá slot (None); test apply/undo ô rỗng cho Text/Code/Decimal/Date/DateTime/Bool.
   - Giới hạn: chưa check rule version, chưa lưu PatchSet/audit/redo stack vào store; row exclusion dùng RowClass::Excluded nên reconcile coi là excluded.
 - Reconciliation golden/perf (P3.7):
   - `tests/golden_gate.rs` kiểm zero false auto-confirmed với đúng dataset input từng case: kiểm group 1:1/1:N, pass/group autoConfirm, diffs rỗng, pass key + guard key duy nhất 1:1, compare field present/equal tolerance, outcomes khớp Matched/GroupMatched.

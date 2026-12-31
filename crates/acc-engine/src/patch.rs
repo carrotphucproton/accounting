@@ -99,6 +99,26 @@ fn set_value(
     let Some(data) = view.dataset.cells.get_mut(col_idx) else {
         return Err(err("PAT-4001", "column data missing"));
     };
+    if matches!(
+        normalized,
+        Normalized::Missing | Normalized::Invalid(acc_model::InvalidReason::MissingValue)
+    ) {
+        let slot = match &mut data.values {
+            ColumnValues::Text(v) => v.get_mut(row).map(|slot| *slot = None),
+            ColumnValues::Code(v) => v.get_mut(row).map(|slot| *slot = None),
+            ColumnValues::Integer(v) => v.get_mut(row).map(|slot| *slot = None),
+            ColumnValues::Decimal(v) => v.get_mut(row).map(|slot| *slot = None),
+            ColumnValues::Money(v) => v.get_mut(row).map(|slot| *slot = None),
+            ColumnValues::Date(v) => v.get_mut(row).map(|slot| *slot = None),
+            ColumnValues::DateTime(v) => v.get_mut(row).map(|slot| *slot = None),
+            ColumnValues::Bool(v) => v.get_mut(row).map(|slot| *slot = None),
+        };
+        return if slot.is_some() {
+            Ok(())
+        } else {
+            Err(err("PAT-4001", "row out of range"))
+        };
+    }
     let slot = match (&mut data.values, normalized) {
         (ColumnValues::Text(v), Normalized::Text(s) | Normalized::Code(s)) => {
             v.get_mut(row).map(|slot| *slot = Some(s.clone()))
