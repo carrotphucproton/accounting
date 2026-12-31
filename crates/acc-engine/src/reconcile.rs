@@ -1,9 +1,9 @@
 use crate::config::ValidConfig;
 use crate::rules::RuleError;
 use acc_model::{
-    CancelToken, ColumnPair, DatasetView, FieldDiff, GroupId, KeyPair, MatchGroup, MatchKind,
-    Normalized, Origin, Outcome, PassKind, Proof, Rejection, ReviewState, RowClass, RowId,
-    RowOutcome, RunResult, Sha256,
+    CancelToken, ColumnPair, ComparePair, DatasetView, FieldDiff, GroupId, KeyPair, MatchGroup,
+    MatchKind, Normalized, Origin, Outcome, PassId, PassKind, Proof, Rejection, ReviewState,
+    RowClass, RowId, RowOutcome, RunResult, Sha256, SumCheck,
 };
 use rust_decimal::Decimal;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -263,9 +263,20 @@ fn record_pair(
     let rejected = rejections
         .iter()
         .any(|r| r.key_hash == canonical_pair_key(cfg, a, b, row_a, row_b, &pass.keys));
+    let key_conflict = cfg.config().passes.iter().any(|other| {
+        other.identity
+            && other.id != pass.id
+            && match (
+                key_for(a, row_a, &other.keys, true, pass_profile(other)),
+                key_for(b, row_b, &other.keys, false, pass_profile(other)),
+            ) {
+                (Some(ka), Some(kb)) => ka != kb,
+                _ => false,
+            }
+    });
     let outcome = if !diffs.is_empty() {
         Outcome::Conflict
-    } else if pass.identity && auto_allowed && !rejected {
+    } else if pass.identity && auto_allowed && !rejected && !key_conflict {
         Outcome::Matched
     } else {
         Outcome::PendingReview
@@ -300,8 +311,347 @@ fn record_pair(
     outcomes_b.insert(rb, outcome);
 }
 
-/// Reconcile exact/composite/normalized passes. Group and fuzzy passes are
-/// intentionally deferred to P3.5/P3.6.
+fn strict_key_for(
+    view: &DatasetView,
+    row: usize,
+    keys: &[KeyPair],
+    side_a: bool,
+) -> Option<String> {
+    key_for(view, row, keys, side_a, "strict")
+}
+
+fn group_numeric_compare(cfg: &ValidConfig) -> Option<(ComparePair, usize)> {
+    for (idx, compare) in cfg.config().compare.iter().enumerate() {
+        let ca = cfg
+            .a()
+            .columns
+            .iter()
+            .find(|c| c.header.as_ref() == compare.a.as_ref());
+        let cb = cfg
+            .b()
+            .columns
+            .iter()
+            .find(|c| c.header.as_ref() == compare.b.as_ref());
+        let numeric = |t: acc_model::LogicalType| {
+            matches!(
+                t,
+                acc_model::LogicalType::Integer
+                    | acc_model::LogicalType::Decimal
+                    | acc_model::LogicalType::Money
+            )
+        };
+        if let (Some(ca), Some(cb)) = (ca, cb)
+            && numeric(ca.logical)
+            && numeric(cb.logical)
+        {
+            return Some((compare.clone(), idx));
+        }
+    }
+    None
+}
+
+fn decimal_at(view: &DatasetView, header: &str, row: usize) -> Option<Decimal> {
+    match value_by_header(view, header, row) {
+        Normalized::Decimal(n) => Some(n),
+        Normalized::Money { amount, .. } => Some(amount),
+        Normalized::Integer(n) => Some(Decimal::from(n)),
+        _ => None,
+    }
+}
+
+fn group_shared_fields_agree(
+    cfg: &ValidConfig,
+    a: &DatasetView,
+    b: &DatasetView,
+    rows_a: &[usize],
+    rows_b: &[usize],
+    skip_compare_idx: Option<usize>,
+) -> bool {
+    for (idx, compare) in cfg.config().compare.iter().enumerate() {
+        if Some(idx) == skip_compare_idx {
+            continue;
+        }
+        let values_a: Vec<Normalized> = rows_a
+            .iter()
+            .map(|row| value_by_header(a, &compare.a, *row))
+            .collect();
+        let values_b: Vec<Normalized> = rows_b
+            .iter()
+            .map(|row| value_by_header(b, &compare.b, *row))
+            .collect();
+        let Some(reference) = values_a.first().or_else(|| values_b.first()) else {
+            continue;
+        };
+        if matches!(reference, Normalized::Missing | Normalized::Invalid(_)) {
+            return false;
+        }
+        for value in values_a.iter().chain(values_b.iter()) {
+            if matches!(value, Normalized::Missing | Normalized::Invalid(_))
+                || !compare_equal(reference, value, compare.tolerance, compare.tolerance_days)
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_group_stage(
+    cfg: &ValidConfig,
+    a: &DatasetView,
+    b: &DatasetView,
+    outcomes_a: &mut BTreeMap<RowId, Outcome>,
+    outcomes_b: &mut BTreeMap<RowId, Outcome>,
+    locked_a: &mut BTreeSet<usize>,
+    locked_b: &mut BTreeSet<usize>,
+    groups: &mut Vec<MatchGroup>,
+    prior: &[Rejection],
+) {
+    let Some(group_cfg) = cfg.config().group.as_ref() else {
+        return;
+    };
+    let mut guard_a: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    let mut guard_b: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for row in 0..a.dataset.row_classes.len() {
+        if is_excluded(a, row) {
+            continue;
+        }
+        if let Some(key) = guard_key(a, row, &group_cfg.keys, true) {
+            guard_a.entry(key).or_default().push(row);
+        }
+    }
+    for row in 0..b.dataset.row_classes.len() {
+        if is_excluded(b, row) {
+            continue;
+        }
+        if let Some(key) = guard_key(b, row, &group_cfg.keys, false) {
+            guard_b.entry(key).or_default().push(row);
+        }
+    }
+    let sum_compare = group_numeric_compare(cfg);
+    for (key, rows_a) in &guard_a {
+        let Some(rows_b) = guard_b.get(key) else {
+            continue;
+        };
+        let one_to_many =
+            (rows_a.len() == 1 && rows_b.len() >= 2) || (rows_b.len() == 1 && rows_a.len() >= 2);
+        if !one_to_many {
+            continue;
+        }
+        let open_rows_a: Vec<usize> = rows_a
+            .iter()
+            .copied()
+            .filter(|row| !required_invalid(a, *row, &cfg.config().required))
+            .collect();
+        let open_rows_b: Vec<usize> = rows_b
+            .iter()
+            .copied()
+            .filter(|row| !required_invalid(b, *row, &cfg.config().required))
+            .collect();
+        let any_invalid = open_rows_a.len() != rows_a.len() || open_rows_b.len() != rows_b.len();
+        if any_invalid {
+            for row in open_rows_a {
+                outcomes_a.insert(RowId(u32::try_from(row).unwrap_or(0)), Outcome::Ambiguous);
+                locked_a.insert(row);
+            }
+            for row in open_rows_b {
+                outcomes_b.insert(RowId(u32::try_from(row).unwrap_or(0)), Outcome::Ambiguous);
+                locked_b.insert(row);
+            }
+            continue;
+        }
+        let strict_same = rows_a
+            .iter()
+            .all(|row| strict_key_for(a, *row, &group_cfg.keys, true).is_some())
+            && rows_b
+                .iter()
+                .all(|row| strict_key_for(b, *row, &group_cfg.keys, false).is_some());
+        let strict_values: BTreeSet<String> = rows_a
+            .iter()
+            .filter_map(|row| strict_key_for(a, *row, &group_cfg.keys, true))
+            .chain(
+                rows_b
+                    .iter()
+                    .filter_map(|row| strict_key_for(b, *row, &group_cfg.keys, false)),
+            )
+            .collect();
+        if !strict_same || strict_values.len() != 1 {
+            for row in rows_a {
+                outcomes_a.insert(RowId(u32::try_from(*row).unwrap_or(0)), Outcome::Ambiguous);
+                locked_a.insert(*row);
+            }
+            for row in rows_b {
+                outcomes_b.insert(RowId(u32::try_from(*row).unwrap_or(0)), Outcome::Ambiguous);
+                locked_b.insert(*row);
+            }
+            continue;
+        }
+        let (expected, actual) = if let Some((compare, _)) = &sum_compare {
+            if rows_a.len() == 1 {
+                let single = rows_a
+                    .first()
+                    .and_then(|row| decimal_at(a, &compare.a, *row));
+                let many: Option<Decimal> = rows_b
+                    .iter()
+                    .map(|row| decimal_at(b, &compare.b, *row))
+                    .sum();
+                match (single, many) {
+                    (Some(s), Some(m)) => (s, m),
+                    _ => {
+                        for row in rows_a {
+                            outcomes_a
+                                .insert(RowId(u32::try_from(*row).unwrap_or(0)), Outcome::Conflict);
+                            locked_a.insert(*row);
+                        }
+                        for row in rows_b {
+                            outcomes_b
+                                .insert(RowId(u32::try_from(*row).unwrap_or(0)), Outcome::Conflict);
+                            locked_b.insert(*row);
+                        }
+                        continue;
+                    }
+                }
+            } else {
+                let single = rows_b
+                    .first()
+                    .and_then(|row| decimal_at(b, &compare.b, *row));
+                let many: Option<Decimal> = rows_a
+                    .iter()
+                    .map(|row| decimal_at(a, &compare.a, *row))
+                    .sum();
+                match (single, many) {
+                    (Some(s), Some(m)) => (s, m),
+                    _ => {
+                        for row in rows_a {
+                            outcomes_a
+                                .insert(RowId(u32::try_from(*row).unwrap_or(0)), Outcome::Conflict);
+                            locked_a.insert(*row);
+                        }
+                        for row in rows_b {
+                            outcomes_b
+                                .insert(RowId(u32::try_from(*row).unwrap_or(0)), Outcome::Conflict);
+                            locked_b.insert(*row);
+                        }
+                        continue;
+                    }
+                }
+            }
+        } else {
+            (Decimal::ZERO, Decimal::ZERO)
+        };
+        let sum_ok = (expected - actual).abs() <= group_cfg.tolerance;
+        let shared_ok = group_shared_fields_agree(
+            cfg,
+            a,
+            b,
+            rows_a,
+            rows_b,
+            sum_compare.as_ref().map(|(_, idx)| *idx),
+        );
+        let keys_identical = strict_values.len() == 1;
+        if !sum_ok || !shared_ok || !keys_identical {
+            let mut diffs = Vec::new();
+            if !sum_ok {
+                diffs.push(FieldDiff {
+                    field: "aggregate".into(),
+                    a: Some(Normalized::Decimal(expected)),
+                    b: Some(Normalized::Decimal(actual)),
+                });
+            }
+            let proof = build_proof(
+                PassId("group".into()),
+                &group_cfg.keys,
+                a,
+                b,
+                *rows_a.first().unwrap_or(&0),
+                *rows_b.first().unwrap_or(&0),
+                "strict",
+            );
+            if let Ok(group) = MatchGroup::new(
+                GroupId::from_u128(u128::try_from(groups.len()).unwrap_or(0).saturating_add(1)),
+                MatchKind::Group,
+                ReviewState::NeedsReview,
+                rows_a
+                    .iter()
+                    .map(|row| RowId(u32::try_from(*row).unwrap_or(0)))
+                    .collect(),
+                rows_b
+                    .iter()
+                    .map(|row| RowId(u32::try_from(*row).unwrap_or(0)))
+                    .collect(),
+                proof,
+                diffs,
+            ) {
+                groups.push(group);
+            }
+            for row in rows_a {
+                outcomes_a.insert(RowId(u32::try_from(*row).unwrap_or(0)), Outcome::Conflict);
+                locked_a.insert(*row);
+            }
+            for row in rows_b {
+                outcomes_b.insert(RowId(u32::try_from(*row).unwrap_or(0)), Outcome::Conflict);
+                locked_b.insert(*row);
+            }
+            continue;
+        }
+        let rejected = prior
+            .iter()
+            .any(|r| r.key_hash == Sha256::digest(key.as_bytes()));
+        let auto = group_cfg.auto_confirm && !rejected;
+        let mut proof = build_proof(
+            PassId("group".into()),
+            &group_cfg.keys,
+            a,
+            b,
+            *rows_a.first().unwrap_or(&0),
+            *rows_b.first().unwrap_or(&0),
+            "strict",
+        );
+        proof.aggregate = Some(SumCheck { expected, actual });
+        proof.uniqueness = (
+            u32::try_from(rows_a.len()).unwrap_or(0),
+            u32::try_from(rows_b.len()).unwrap_or(0),
+        );
+        let state = if auto {
+            ReviewState::AutoConfirmed
+        } else {
+            ReviewState::NeedsReview
+        };
+        if let Ok(group) = MatchGroup::new(
+            GroupId::from_u128(u128::try_from(groups.len()).unwrap_or(0).saturating_add(1)),
+            MatchKind::Group,
+            state,
+            rows_a
+                .iter()
+                .map(|row| RowId(u32::try_from(*row).unwrap_or(0)))
+                .collect(),
+            rows_b
+                .iter()
+                .map(|row| RowId(u32::try_from(*row).unwrap_or(0)))
+                .collect(),
+            proof,
+            Vec::new(),
+        ) {
+            groups.push(group);
+        }
+        let outcome = if auto {
+            Outcome::GroupMatched
+        } else {
+            Outcome::PendingReview
+        };
+        for row in rows_a {
+            outcomes_a.insert(RowId(u32::try_from(*row).unwrap_or(0)), outcome);
+            locked_a.insert(*row);
+        }
+        for row in rows_b {
+            outcomes_b.insert(RowId(u32::try_from(*row).unwrap_or(0)), outcome);
+            locked_b.insert(*row);
+        }
+    }
+}
+
+/// Reconcile exact/composite/normalized passes and the group stage.
 pub fn reconcile(
     cfg: &ValidConfig,
     a: &DatasetView,
@@ -342,6 +692,18 @@ pub fn reconcile(
 
     let mut locked_a: BTreeSet<usize> = BTreeSet::new();
     let mut locked_b: BTreeSet<usize> = BTreeSet::new();
+    let mut groups: Vec<MatchGroup> = Vec::new();
+    run_group_stage(
+        cfg,
+        a,
+        b,
+        &mut outcomes_a,
+        &mut outcomes_b,
+        &mut locked_a,
+        &mut locked_b,
+        &mut groups,
+        prior,
+    );
     // Contradiction pre-check over all identity passes (T10).
     let mut candidates: Vec<(usize, usize)> = Vec::new();
     for pass in &cfg.config().passes {
@@ -417,7 +779,6 @@ pub fn reconcile(
         }
     }
 
-    let mut groups: Vec<MatchGroup> = Vec::new();
     for pass in &cfg.config().passes {
         if matches!(pass.kind, PassKind::Group) {
             continue;

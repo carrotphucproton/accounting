@@ -230,23 +230,33 @@ fn check_groups(
                     "auto-confirmed pair is not one-to-one",
                 ));
             }
-            let pass = cfg
-                .config()
-                .passes
-                .iter()
-                .find(|p| p.id == group.proof().pass);
-            match pass {
-                Some(p) if p.identity && p.auto_confirming() => {}
-                Some(_) => violations.push(violation(
-                    InvariantId::I5,
-                    "auto-confirmed group uses a pass that cannot auto-confirm",
-                )),
-                None => violations.push(violation(
-                    InvariantId::I5,
-                    "auto-confirmed group references an unknown pass",
-                )),
+            if group.kind() == MatchKind::Group {
+                let allowed = cfg.config().group.as_ref().is_some_and(|g| g.auto_confirm);
+                if !allowed {
+                    violations.push(violation(
+                        InvariantId::I5,
+                        "auto-confirmed group is not allowed by group config",
+                    ));
+                }
+            } else {
+                let pass = cfg
+                    .config()
+                    .passes
+                    .iter()
+                    .find(|p| p.id == group.proof().pass);
+                match pass {
+                    Some(p) if p.identity && p.auto_confirming() => {}
+                    Some(_) => violations.push(violation(
+                        InvariantId::I5,
+                        "auto-confirmed group uses a pass that cannot auto-confirm",
+                    )),
+                    None => violations.push(violation(
+                        InvariantId::I5,
+                        "auto-confirmed group references an unknown pass",
+                    )),
+                }
+                check_compare_values(cfg, a, b, group, violations);
             }
-            check_compare_values(cfg, a, b, group, violations);
         }
     }
     // I8: a row whose outcome is Ambiguous or Potential cannot be in an

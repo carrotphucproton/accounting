@@ -23,12 +23,13 @@ Cập nhật: 2026-12-30.
 | P3.2 | Mapping proposals and ReconConfig validation (T16) | xem commit P3.2 |
 | P3.3 | `validate_run` độc lập với engine + `RunResult`/`ValidationReport` + test mutated results | xem commit P3.3 |
 | P3.4 | `reconcile` exact/composite/normalized passes, guard key, contradiction, differential vs oracle | xem commit P3.4 |
+| P3.5 | Group stage 1:N sum check + contradiction identity pass | xem commit P3.5 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P3.5**: group matching, contradiction check.
+- **P3.5b**: run group and cross_check.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -86,6 +87,11 @@ Cập nhật: 2026-12-30.
   - 15 built-in rule id theo architecture/07; `Q-SCHEMA-DIFF` trả `Skipped` vì chưa có bảng so sánh; `Q-TAXID-SHAPE` chỉ chạy khi cấu hình cột; `Q-ZERO-LOST-RISK` thấy sparse metadata (build_dataset ghi Number + number_format cho cột Code); `Q-DUP-KEY` ghép tuple nhiều cột và phát 1 finding/nhóm; `Q-CODE-ZERO` chỉ bắn khi có >=2 chuỗi khác nhau; `Q-OUTLIER-MAD` dùng ngưỡng xấp xỉ 3*MAD (chưa phải robust z-score đầy đủ); `Q-NAME-VARIANT` finding chưa có cell refs chi tiết.
   - `RuleConfig` hiện có rule/severity/columns/params; rule JSON declarative đầy đủ để P2.3.
   - `inspect` kiểm tra trùng id/thiếu phụ thuộc/chu trình `depends_on` (VAL-3003/VAL-3004), sắp topo trước priority/id; cancel được kiểm tra định kỳ mỗi 4096 dòng trong các vòng lặp row và trả `RES-6001`.
+- Reconciliation group/contradiction (P3.5):
+  - Group stage chạy trước pairwise pass: guard group theo `group.keys`; 1 vs >=2; invalid -> Ambiguous; strict key khác nhau -> Ambiguous (T23); sum numeric compare trong tolerance + shared fields -> GroupMatched (auto) hoặc PendingReview; lệch sum/shared -> Conflict; lock toàn bộ group.
+  - Contradiction: T10 pair 1:1 khác partner giữa identity pass -> Ambiguous; nếu identity pass khác có key đủ hai phía nhưng khác giá trị thì pair không auto-confirm (PendingReview).
+  - Test T11 group sum match/lệch 1, T23 loose key ambiguous, other identity pass mismatch.
+  - Giới hạn: sum dùng numeric compare đầu tiên; group chưa có fuzzy/subset search; chưa có CodeUncertain/Precision/flag; group invalid members trong guard group chỉ mark Open ambiguous; group Conflict chưa tạo đủ diffs ngoài aggregate.
 - Reconciliation engine (P3.4):
   - `reconcile(cfg,a,b,prior,cancel)` xử lý pass Exact/Composite/Normalized theo thứ tự, khóa row sau khi ghép, guard-key collision, contradiction pre-check giữa identity pass, compare tolerance, auto-confirm theo `ReconPass::auto_confirming`, prior rejection hash, cancel `RES-6001`; gọi `validate_run` trước khi trả.
   - `RunResult` outcomes phủ mọi RowId; non-data rows -> Excluded; required missing/invalid -> Invalid; pair -> Matched/PendingReview/Conflict; unresolved -> Unmatched.

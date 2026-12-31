@@ -365,3 +365,91 @@ fn guard_key_is_computed_for_each_pass_keys() {
     assert!(oa.values().all(|o| *o == Outcome::Ambiguous));
     assert!(ob.values().all(|o| *o == Outcome::Ambiguous));
 }
+
+fn config_with_group(
+    a: u128,
+    b: u128,
+    passes: Vec<ReconPass>,
+    group: acc_model::GroupConfig,
+) -> ReconConfig {
+    let mut cfg = config(a, b, passes);
+    cfg.group = Some(group);
+    cfg
+}
+
+#[test]
+fn t11_group_sum_matches_or_conflicts() {
+    let group = acc_model::GroupConfig {
+        keys: vec![key("no", "no")],
+        tolerance: Default::default(),
+        auto_confirm: true,
+    };
+    let cfg = config_with_group(
+        10,
+        20,
+        vec![pass("p1", PassKind::Exact, vec![key("no", "no")], None)],
+        group.clone(),
+    );
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    // A has one row; B has three rows summing to the same amount.
+    let a = view(10, &[("G1", "30")]);
+    let b = view(20, &[("G1", "10"), ("G1", "10"), ("G1", "10")]);
+    let result =
+        reconcile(&valid, &a, &b, &[], &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    let (oa, ob) = outcome_map(&result);
+    assert!(oa.values().all(|o| *o == Outcome::GroupMatched));
+    assert!(ob.values().all(|o| *o == Outcome::GroupMatched));
+    assert_eq!(result.groups.len(), 1);
+
+    // Off by one -> Conflict.
+    let b_bad = view(20, &[("G1", "10"), ("G1", "10"), ("G1", "11")]);
+    let bad =
+        reconcile(&valid, &a, &b_bad, &[], &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    let (oa, ob) = outcome_map(&bad);
+    assert!(oa.values().all(|o| *o == Outcome::Conflict));
+    assert!(ob.values().all(|o| *o == Outcome::Conflict));
+}
+
+#[test]
+fn t23_group_keys_differ_loosely_is_ambiguous_not_group() {
+    let cfg = config_with_group(
+        10,
+        20,
+        vec![pass("p1", PassKind::Exact, vec![key("no", "no")], None)],
+        acc_model::GroupConfig {
+            keys: vec![key("no", "no")],
+            tolerance: Default::default(),
+            auto_confirm: true,
+        },
+    );
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    let a = view(10, &[("HD01", "20")]);
+    let b = view(20, &[("HD01", "10"), ("hd01 ", "10")]);
+    let result =
+        reconcile(&valid, &a, &b, &[], &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    let (oa, ob) = outcome_map(&result);
+    assert!(oa.values().all(|o| *o == Outcome::Ambiguous));
+    assert!(ob.values().all(|o| *o == Outcome::Ambiguous));
+    assert!(result.groups.is_empty());
+}
+
+#[test]
+fn other_identity_pass_key_mismatch_blocks_auto_confirm() {
+    let mut cfg = config(
+        10,
+        20,
+        vec![
+            pass("p1", PassKind::Exact, vec![key("no", "no")], None),
+            pass("p2", PassKind::Exact, vec![key("amount", "amount")], None),
+        ],
+    );
+    cfg.compare.clear();
+    let a = view(10, &[("X", "10")]);
+    let b = view(20, &[("X", "20")]);
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    let result =
+        reconcile(&valid, &a, &b, &[], &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    let (oa, ob) = outcome_map(&result);
+    assert_eq!(oa.get(&RowId(0)), Some(&Outcome::PendingReview));
+    assert_eq!(ob.get(&RowId(0)), Some(&Outcome::PendingReview));
+}
