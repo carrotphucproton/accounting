@@ -355,6 +355,7 @@ pub enum InvariantId {
     I8,
     I9,
     I10,
+    I11,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -380,4 +381,15 @@ impl ValidationReport {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rejection {
     pub key_hash: Sha256,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunDelta {
+    pub run_index: usize,
+    pub group_index: usize,
+    pub rows_a: Vec<RowId>,
+    pub rows_b: Vec<RowId>,
+    pub from: Outcome,
+    pub to: Outcome,
+    pub flag: Box<str>,
 }

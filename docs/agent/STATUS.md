@@ -24,12 +24,13 @@ Cập nhật: 2026-12-30.
 | P3.3 | `validate_run` độc lập với engine + `RunResult`/`ValidationReport` + test mutated results | xem commit P3.3 |
 | P3.4 | `reconcile` exact/composite/normalized passes, guard key, contradiction, differential vs oracle | xem commit P3.4 |
 | P3.5 | Group stage 1:N sum check + contradiction identity pass | xem commit P3.5 |
+| P3.5b | `cross_check` DoubleClaim, `apply_cross_check`, `validate_run_group` I11 (T27) | xem commit P3.5b |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P3.5b**: run group and cross_check.
+- **P3.6**: fuzzy candidates.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -87,6 +88,10 @@ Cập nhật: 2026-12-30.
   - 15 built-in rule id theo architecture/07; `Q-SCHEMA-DIFF` trả `Skipped` vì chưa có bảng so sánh; `Q-TAXID-SHAPE` chỉ chạy khi cấu hình cột; `Q-ZERO-LOST-RISK` thấy sparse metadata (build_dataset ghi Number + number_format cho cột Code); `Q-DUP-KEY` ghép tuple nhiều cột và phát 1 finding/nhóm; `Q-CODE-ZERO` chỉ bắn khi có >=2 chuỗi khác nhau; `Q-OUTLIER-MAD` dùng ngưỡng xấp xỉ 3*MAD (chưa phải robust z-score đầy đủ); `Q-NAME-VARIANT` finding chưa có cell refs chi tiết.
   - `RuleConfig` hiện có rule/severity/columns/params; rule JSON declarative đầy đủ để P2.3.
   - `inspect` kiểm tra trùng id/thiếu phụ thuộc/chu trình `depends_on` (VAL-3003/VAL-3004), sắp topo trước priority/id; cancel được kiểm tra định kỳ mỗi 4096 dòng trong các vòng lặp row và trả `RES-6001`.
+- Reconciliation run group (P3.5b):
+  - `cross_check(runs)` gom A RowId xuất hiện ở group paired (Matched/GroupMatched/PendingReview) trong ≥2 run, trả `RunDelta` DoubleClaim -> PendingReview cho từng group; `apply_cross_check` hạ group về NeedsReview và outcomes PendingReview.
+  - `validate_run_group(runs)` kiểm I11: một A RowId không được auto-confirmed ở ≥2 run; test T27 trước/sau apply.
+  - Giới hạn: chưa lưu run group vào store; chưa có flag trường riêng trong RunResult (chỉ delta.flag); cross_check giả định A dùng chung RowId space; chưa nối decision/export.
 - Reconciliation group/contradiction (P3.5):
   - Group stage chạy trước pairwise pass: guard group theo `group.keys`; 1 vs >=2; invalid -> Ambiguous; strict key khác nhau -> Ambiguous (T23); sum numeric compare trong tolerance + shared fields -> GroupMatched (auto) hoặc PendingReview; lệch sum/shared -> Conflict; lock toàn bộ group.
   - Contradiction: T10 pair 1:1 khác partner giữa identity pass -> Ambiguous; nếu identity pass khác có key đủ hai phía nhưng khác giá trị thì pair không auto-confirm (PendingReview).

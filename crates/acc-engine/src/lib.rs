@@ -5,6 +5,7 @@
 use acc_model as _;
 
 mod config;
+mod cross_check;
 mod nfc_table;
 mod normalization;
 mod profile;
@@ -16,6 +17,7 @@ mod user_rules;
 mod validate;
 
 pub use config::{ValidConfig, propose_mapping, validate_config};
+pub use cross_check::{apply_cross_check, cross_check, validate_run_group};
 pub use normalization::normalize;
 pub use profile::profile;
 pub use proposal::propose_table;
