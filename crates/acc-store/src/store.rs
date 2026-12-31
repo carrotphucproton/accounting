@@ -33,6 +33,14 @@ impl<'a> AuditEntry<'a> {
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct AuditEntryView {
+    pub seq: u64,
+    pub at: String,
+    pub kind: String,
+    pub body: String,
+}
+
 #[derive(Debug)]
 pub struct ProjectStore {
     pub(crate) conn: Connection,
@@ -228,6 +236,32 @@ impl ProjectStore {
             .conn
             .query_row("SELECT COUNT(*) FROM setting", [], |row| row.get(0))?;
         u64::try_from(count).map_err(|_| StoreError::Encoding("negative count".into()))
+    }
+
+    pub fn list_audit(&self, limit: u32) -> Result<Vec<AuditEntryView>, StoreError> {
+        let limit = i64::from(limit);
+        let mut stmt = self
+            .conn
+            .prepare("SELECT seq, at, type, body FROM audit_event ORDER BY seq DESC LIMIT ?1")?;
+        let rows = stmt.query_map(params![limit], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (seq, at, kind, body) = row?;
+            out.push(AuditEntryView {
+                seq: u64::try_from(seq).map_err(|_| StoreError::Encoding("seq".into()))?,
+                at,
+                kind,
+                body,
+            });
+        }
+        Ok(out)
     }
 
     pub fn verify_audit_chain(&self) -> Result<u64, StoreError> {

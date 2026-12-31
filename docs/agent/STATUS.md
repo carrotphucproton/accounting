@@ -33,12 +33,13 @@ Cập nhật: 2026-12-31.
 | P5.1 fix | Tên sheet theo quy tắc Excel (UTF-16, ký tự cấm, unique không phân biệt hoa thường), Invalid ghi marker + loss, giới hạn ô đếm UTF-16 | xem commit P5.1 fix |
 | P5.2 | Reread verification bằng calamine, atomic publish, chặn source path/hash, split sheet, stale plan, backup/restore project | xem commit P5.2 |
 | P5.2 fix | Verify chấp nhận ô/dòng cuối Missing; chặn backup vào file nội bộ ngoài backups/; kiểm SHA-256 source trước/sau nén | xem commit P5.2 fix |
+| P6.1 | SPA đầy đủ route projects/files/quality/recon/review/history/export; IPC backup/restore/quality/recon/decision/export/audit; test UI state + E2E desktop | xem commit P6.1 |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P6.1**: full UI.
+- **P6.2**: offline installer, parallel run.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -111,6 +112,12 @@ Cập nhật: 2026-12-31.
   - Hỗ trợ Decimal cột có currency và Money column với `RawValue::Number`/`Text`; hash inverse lấy từ giá trị thực sau khi set.
   - `set_value` xử lý `Normalized::Missing` và `Invalid(MissingValue)` cho mọi ColumnValues bằng cách xoá slot (None); test apply/undo ô rỗng cho Text/Code/Decimal/Date/DateTime/Bool.
   - Giới hạn: chưa check rule version, chưa lưu PatchSet/audit/redo stack vào store; row exclusion dùng RowClass::Excluded nên reconcile coi là excluded.
+- Desktop/UI (P6.1):
+  - Frontend tĩnh (`frontend/index.html`, `app.js`, `state.js`, `style.css`) có hash router cho `/projects`, `/p/:id/files`, `/p/:id/quality`, `/p/:id/recon/new`, `/p/:id/recon/:run`, `/p/:id/review`, `/p/:id/history`, `/p/:id/export`; AppShell, TaskTray, ErrorDialog, trạng thái loading/empty/error/incomplete.
+  - Files: pick/inspect/import, sheet preview có phân trang, chọn kiểu cột, xác nhận dataset, xem dataset page. Quality: chạy `inspect`, hiển thị finding/rule/suggestion. Recon: form pass/key/compare, validate/start, summary, tab outcome, phân trang dòng. Review: chọn dòng A/B, so sánh text hai phía, confirm/reject/unmatch/note; outcome rủi ro không bulk-confirm và không auto-focus confirm. History: audit timeline. Export: plan, danh sách losses bắt buộc acknowledge, chọn đích, write verified.
+  - IPC/Desktop thêm `project_list`, `dataset_list`, `quality_run`, `recon_validate/start/summary/page/decide`, `audit_page`, `backup_create/pick`, `project_restore`, `export_plan/pick_destination/start`; input strict deny unknown fields; capability thêm `dialog:allow-save`.
+  - Test UI state bằng `node --test frontend/state.test.cjs`; E2E desktop thêm luồng quality/export/backup/audit.
+  - Giới hạn: UI dùng JS tĩnh thay vì React/TanStack/Zustand như tài liệu; chưa có undo/redo patch, accept suggestion, patch manual, reapply preview, group review; recon/quality/decision chưa persist store/audit (các gap P3/P4); export scope hiện là dataset; chưa chạy WebView thật.
 - Export (P5.2):
   - `write_verified()` ghi file tạm cùng thư mục, reopen verify bằng calamine (sheet list, thứ tự cột, row count, type/value từng ô), tính manifest digest và SHA-256 file, rồi atomic rename; lỗi/cancel xóa file tạm.
   - Chặn destination trùng source path hoặc khớp source hash (`protected_paths`/`protected_hashes`) trước khi ghi.

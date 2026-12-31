@@ -1,13 +1,20 @@
-use acc_engine::propose_table;
+use acc_engine::{
+    apply_decision_to_run, inspect, propose_table, reconcile, row_hash, suggest, validate_config,
+};
+use acc_export::{
+    Destination, ExportColumn, ExportData, ExportOptions, ExportSheet, plan as export_plan,
+    write_verified,
+};
 use acc_ingest::{
     CancelToken, CollectingSink, Limits, ProjectDirs, RawSheet, StoredSource, guard_and_store,
     reader_for,
 };
 use acc_model::{
-    AuditEvent, DatasetId, DatasetRow, ModelError, Page, PageReq, RawValue, Revision,
-    TableProposal, TableSpec,
+    AuditEvent, ColumnSpec, DatasetId, DatasetRow, DatasetView, Decision, ModelError, Normalized,
+    Outcome, Page, PageReq, RawValue, ReconConfig, Revision, RunResult, TableProposal, TableSpec,
 };
-use acc_store::{ProjectStore, StoreError};
+use acc_store::{AuditEntryView, BackupManifest, DatasetSummary, ProjectStore, StoreError};
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -82,6 +89,39 @@ pub struct PreviewCell {
     pub formula: Option<String>,
 }
 
+pub struct QualityView {
+    pub report: acc_model::QualityReport,
+    pub suggestions: Vec<acc_model::Suggestion>,
+}
+
+#[derive(Clone)]
+pub struct ReconRowView {
+    pub row: u32,
+    pub outcome: String,
+    pub row_hash: String,
+    pub values: Vec<(String, String)>,
+}
+
+pub struct ReconSummaryView {
+    pub outcomes_a: BTreeMap<String, u64>,
+    pub outcomes_b: BTreeMap<String, u64>,
+    pub groups: usize,
+    pub decision_seq: u64,
+}
+
+struct ReconRunState {
+    config: acc_engine::ValidConfig,
+    a: DatasetView,
+    b: DatasetView,
+    result: RunResult,
+    seq: u64,
+}
+
+pub struct DatasetExport {
+    pub data: ExportData,
+    pub options: ExportOptions,
+}
+
 struct SourceSession {
     stored: StoredSource,
     workbook: acc_ingest::RawWorkbook,
@@ -99,6 +139,7 @@ pub struct ProjectSession {
     sources: HashMap<String, SourceSession>,
     sheets: HashMap<String, String>,
     tasks: HashMap<String, String>,
+    recon_runs: HashMap<String, ReconRunState>,
 }
 
 fn valid_name(name: &str) -> bool {
@@ -130,6 +171,7 @@ impl ProjectSession {
             sources: HashMap::new(),
             sheets: HashMap::new(),
             tasks: HashMap::new(),
+            recon_runs: HashMap::new(),
         })
     }
 
@@ -151,6 +193,7 @@ impl ProjectSession {
             sources: HashMap::new(),
             sheets: HashMap::new(),
             tasks: HashMap::new(),
+            recon_runs: HashMap::new(),
         })
     }
 
@@ -375,6 +418,345 @@ impl ProjectSession {
         }
         Ok(out)
     }
+
+    pub fn datasets(&self) -> Result<Vec<DatasetSummary>, ServiceError> {
+        Ok(self.store.list_datasets()?)
+    }
+
+    pub fn audit(&self, limit: u32) -> Result<Vec<AuditEntryView>, ServiceError> {
+        Ok(self.store.list_audit(limit)?)
+    }
+
+    fn table_spec_from_view(view: &DatasetView) -> TableSpec {
+        TableSpec {
+            dataset: view.dataset.id,
+            sheet: view.dataset.sheet,
+            region: view.dataset.region,
+            header_row: 0,
+            data_start_row: 1,
+            total_rows: Vec::new(),
+            date_1904: false,
+            columns: view
+                .dataset
+                .columns
+                .iter()
+                .map(|c| ColumnSpec {
+                    source_col: c.source_col,
+                    header: c.header.clone(),
+                    logical: c.logical,
+                    norm: c.norm.clone(),
+                })
+                .collect(),
+        }
+    }
+
+    fn parse_dataset_id(value: &str) -> Result<DatasetId, ServiceError> {
+        DatasetId::parse_str(value)
+            .map_err(|_| ServiceError::new("USR-1000", "error.dataset.not_found"))
+    }
+
+    pub fn quality_run(&self, dataset_id: &str) -> Result<QualityView, ServiceError> {
+        let id = Self::parse_dataset_id(dataset_id)?;
+        let view = self.store.load_view(id, Revision(0))?;
+        let rules = acc_engine::RuleSet::builtin();
+        let report = inspect(&view, &rules, &CancelToken::new()).map_err(engine_error)?;
+        let suggestions = suggest(&view, &report.findings);
+        Ok(QualityView {
+            report,
+            suggestions,
+        })
+    }
+
+    fn load_recon_views(
+        &self,
+        cfg: &ReconConfig,
+    ) -> Result<(DatasetView, DatasetView), ServiceError> {
+        let a = self
+            .store
+            .load_view(cfg.side_a.dataset, cfg.side_a.revision)?;
+        let b = self
+            .store
+            .load_view(cfg.side_b.dataset, cfg.side_b.revision)?;
+        Ok((a, b))
+    }
+
+    pub fn recon_validate(&self, cfg: &ReconConfig) -> Result<(), ServiceError> {
+        let (a, b) = self.load_recon_views(cfg)?;
+        let spec_a = Self::table_spec_from_view(&a);
+        let spec_b = Self::table_spec_from_view(&b);
+        validate_config(cfg, &spec_a, &spec_b).map_err(engine_error)?;
+        Ok(())
+    }
+
+    pub fn recon_start(&mut self, cfg: ReconConfig) -> Result<String, ServiceError> {
+        let (a, b) = self.load_recon_views(&cfg)?;
+        let spec_a = Self::table_spec_from_view(&a);
+        let spec_b = Self::table_spec_from_view(&b);
+        let valid = validate_config(&cfg, &spec_a, &spec_b).map_err(engine_error)?;
+        let result = reconcile(&valid, &a, &b, &[], &CancelToken::new()).map_err(engine_error)?;
+        let run_id = new_id();
+        self.recon_runs.insert(
+            run_id.clone(),
+            ReconRunState {
+                config: valid,
+                a,
+                b,
+                result,
+                seq: 0,
+            },
+        );
+        self.tasks.insert(run_id.clone(), "succeeded".into());
+        Ok(run_id)
+    }
+
+    fn recon_state(&self, run_id: &str) -> Result<&ReconRunState, ServiceError> {
+        self.recon_runs
+            .get(run_id)
+            .ok_or_else(|| ServiceError::new("USR-1000", "error.run.not_found"))
+    }
+
+    pub fn recon_summary(&self, run_id: &str) -> Result<ReconSummaryView, ServiceError> {
+        let run = self.recon_state(run_id)?;
+        let outcomes_a = count_outcomes(&run.result.outcomes_a);
+        let outcomes_b = count_outcomes(&run.result.outcomes_b);
+        Ok(ReconSummaryView {
+            outcomes_a,
+            outcomes_b,
+            groups: run.result.groups.len(),
+            decision_seq: run.seq,
+        })
+    }
+
+    pub fn recon_page(
+        &self,
+        run_id: &str,
+        side: &str,
+        outcome_filter: Option<&str>,
+        req: PageReq,
+    ) -> Result<Page<ReconRowView>, ServiceError> {
+        let run = self.recon_state(run_id)?;
+        let (view, outcomes) = if side == "a" {
+            (&run.a, &run.result.outcomes_a)
+        } else if side == "b" {
+            (&run.b, &run.result.outcomes_b)
+        } else {
+            return Err(ServiceError::new("USR-1000", "error.run.side"));
+        };
+        let mut filtered = Vec::new();
+        for item in outcomes {
+            let outcome = outcome_name(item.outcome);
+            if outcome_filter.is_some_and(|wanted| wanted != outcome) {
+                continue;
+            }
+            let row_index = usize::try_from(item.row.0)
+                .map_err(|_| ServiceError::new("INT-9000", "error.internal"))?;
+            let mut values = Vec::with_capacity(view.dataset.columns.len());
+            for (column, data) in view.dataset.columns.iter().zip(view.dataset.cells.iter()) {
+                let normalized = data
+                    .values
+                    .normalized_at(row_index, column.norm.currency.as_ref());
+                values.push((column.header.to_string(), display_normalized(&normalized)));
+            }
+            filtered.push(ReconRowView {
+                row: item.row.0,
+                outcome: outcome.to_string(),
+                row_hash: row_hash(view, item.row)
+                    .map(|hash| hash.to_string())
+                    .unwrap_or_default(),
+                values,
+            });
+        }
+        let total = u64::try_from(filtered.len())
+            .map_err(|_| ServiceError::new("INT-9000", "error.internal"))?;
+        let offset = usize::try_from(req.offset).unwrap_or(0);
+        let limit = usize::try_from(req.limit).unwrap_or(0);
+        let start = offset.min(filtered.len());
+        let end = start.saturating_add(limit).min(filtered.len());
+        let items = filtered.get(start..end).unwrap_or(&[]).to_vec();
+        Ok(Page {
+            items,
+            total,
+            offset: req.offset,
+            limit: req.limit,
+        })
+    }
+
+    pub fn recon_decide(&mut self, run_id: &str, decision: Decision) -> Result<u64, ServiceError> {
+        let run = self
+            .recon_runs
+            .get_mut(run_id)
+            .ok_or_else(|| ServiceError::new("USR-1000", "error.run.not_found"))?;
+        let (result, _delta) =
+            apply_decision_to_run(&run.config, &run.a, &run.b, &run.result, &decision)
+                .map_err(engine_error)?;
+        run.result = result;
+        run.seq = run
+            .seq
+            .checked_add(1)
+            .ok_or_else(|| ServiceError::new("INT-9000", "error.internal"))?;
+        Ok(run.seq)
+    }
+
+    pub fn export_data(
+        &self,
+        dataset_id: &str,
+        revision: u32,
+    ) -> Result<DatasetExport, ServiceError> {
+        let id = Self::parse_dataset_id(dataset_id)?;
+        let view = self.store.load_view(id, Revision(revision))?;
+        let columns = view
+            .dataset
+            .columns
+            .iter()
+            .map(|column| ExportColumn {
+                header: column.header.to_string(),
+            })
+            .collect::<Vec<_>>();
+        let mut rows = Vec::with_capacity(view.dataset.source_rows.len());
+        for row_index in 0..view.dataset.source_rows.len() {
+            let mut row = Vec::with_capacity(view.dataset.columns.len());
+            for (column, data) in view.dataset.columns.iter().zip(view.dataset.cells.iter()) {
+                row.push(
+                    data.values
+                        .normalized_at(row_index, column.norm.currency.as_ref()),
+                );
+            }
+            rows.push(row);
+        }
+        let data = ExportData {
+            sheets: vec![ExportSheet {
+                name: "Dataset".into(),
+                columns,
+                rows,
+            }],
+        };
+        let mut protected_paths = vec![self.root.join("project.db")];
+        let mut protected_hashes = Vec::new();
+        for source in self.sources.values() {
+            protected_paths.push(source.stored.stored_path.clone());
+            protected_hashes.push(source.stored.sha256);
+        }
+        let options = ExportOptions {
+            included_scope: Some(format!("dataset:{dataset_id}@{revision}")),
+            data_revision: Some(u64::from(revision)),
+            decision_seq: None,
+            protected_paths,
+            protected_hashes,
+        };
+        Ok(DatasetExport { data, options })
+    }
+
+    pub fn plan_export(
+        &self,
+        dataset_id: &str,
+        revision: u32,
+    ) -> Result<acc_export::ExportPlan, ServiceError> {
+        let export = self.export_data(dataset_id, revision)?;
+        export_plan(&export.data, &export.options).map_err(export_error)
+    }
+
+    pub fn write_export(
+        &mut self,
+        plan: &acc_export::ExportPlan,
+        dest: &std::path::Path,
+    ) -> Result<acc_export::ExportManifest, ServiceError> {
+        let manifest = write_verified(plan, &Destination::new(dest), &CancelToken::new())
+            .map_err(export_error)?;
+        let name = dest
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("export.xlsx");
+        let event = AuditEvent::ExportCompleted {
+            file_name: name.into(),
+            sha256: manifest.file_hash,
+        };
+        self.store.write_event(
+            &event,
+            &now_text(),
+            "user",
+            env!("CARGO_PKG_VERSION"),
+            |_| Ok(()),
+        )?;
+        Ok(manifest)
+    }
+
+    pub fn backup_default(&mut self) -> Result<(String, BackupManifest), ServiceError> {
+        let dir = self.root.join("backups");
+        std::fs::create_dir_all(&dir).map_err(|_| ServiceError::new("STO-8001", "error.backup"))?;
+        let name = format!("backup-{}.zip", chrono::Utc::now().format("%Y%m%d-%H%M%S"));
+        let dest = dir.join(&name);
+        let manifest = self.backup(&dest)?;
+        Ok((name, manifest))
+    }
+
+    pub fn backup(&mut self, dest: &Path) -> Result<BackupManifest, ServiceError> {
+        Ok(self
+            .store
+            .backup_to(dest, &now_text(), "user", env!("CARGO_PKG_VERSION"))?)
+    }
+
+    pub fn prepare_export_data(
+        &self,
+        dataset_id: &str,
+        revision: u32,
+    ) -> Result<DatasetExport, ServiceError> {
+        self.export_data(dataset_id, revision)
+    }
+}
+
+fn engine_error(error: acc_engine::RuleError) -> ServiceError {
+    ServiceError {
+        code: error.code.to_string(),
+        message_key: "error.engine",
+    }
+}
+
+fn export_error(error: acc_export::ExportError) -> ServiceError {
+    ServiceError {
+        code: error.code.to_string(),
+        message_key: "error.export",
+    }
+}
+
+fn outcome_name(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::Matched => "matched",
+        Outcome::GroupMatched => "group_matched",
+        Outcome::PendingReview => "pending_review",
+        Outcome::Conflict => "conflict",
+        Outcome::Ambiguous => "ambiguous",
+        Outcome::Potential => "potential",
+        Outcome::Unmatched => "unmatched",
+        Outcome::Invalid => "invalid",
+        Outcome::Excluded => "excluded",
+    }
+}
+
+fn count_outcomes(outcomes: &[acc_model::RowOutcome]) -> BTreeMap<String, u64> {
+    let mut counts = BTreeMap::new();
+    for item in outcomes {
+        *counts
+            .entry(outcome_name(item.outcome).to_string())
+            .or_insert(0) += 1;
+    }
+    counts
+}
+
+fn display_normalized(value: &Normalized) -> String {
+    match value {
+        Normalized::Missing => String::new(),
+        Normalized::Text(text) | Normalized::Code(text) => text.to_string(),
+        Normalized::Integer(value) => value.to_string(),
+        Normalized::Decimal(value) => value.to_string(),
+        Normalized::Money { amount, currency } => match currency {
+            Some(currency) => format!("{amount} {}", currency.0),
+            None => amount.to_string(),
+        },
+        Normalized::Date(value) => value.to_string(),
+        Normalized::DateTime(value) => value.to_string(),
+        Normalized::Bool(value) => value.to_string(),
+        Normalized::Invalid(reason) => format!("[invalid:{reason:?}]"),
+    }
 }
 
 fn new_id() -> String {
@@ -392,4 +774,8 @@ fn preview_value(value: &RawValue) -> String {
         RawValue::Error(e) => format!("{e:?}"),
         RawValue::Unknown(s) => s.to_string(),
     }
+}
+
+pub fn restore_project(archive: &Path, dest: &Path) -> Result<(), ServiceError> {
+    acc_store::restore_project(archive, dest).map_err(ServiceError::from)
 }

@@ -14,6 +14,7 @@ mod store;
 pub use acc_model::AuditEvent;
 pub use audit::AuditRecord;
 pub use backup::{BackupManifest, backup_project, restore_project};
+pub use dataset_store::DatasetSummary;
 pub use error::StoreError;
 pub use migrate::LATEST_SCHEMA_VERSION;
-pub use store::{AuditEntry, ProjectStore, TaskRow, Tx};
+pub use store::{AuditEntry, AuditEntryView, ProjectStore, TaskRow, Tx};

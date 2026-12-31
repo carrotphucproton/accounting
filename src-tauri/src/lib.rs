@@ -8,7 +8,11 @@ use acc_model as _;
 mod ipc;
 
 pub use ipc::{
-    DatasetPageInput, Desktop, ImportConfirmInput, ImportProposalsInput, ImportStartInput, PageDto,
-    PageReqInput, ProjectCreateInput, ProjectInfo, SheetPreviewInput, SourceDto, TaskStatusInput,
-    run,
+    AuditPageInput, BackupDto, DatasetIdInput, DatasetPageInput, DatasetSummaryDto, DecisionInput,
+    DecisionSeqDto, Desktop, DestinationTicketDto, ExportManifestDto, ExportPlanDto,
+    ExportPlanInput, ExportStartInput, FileTicket, ImportConfirmInput, ImportProposalsInput,
+    ImportStartInput, IpcError, PageDto, PageReqInput, ProjectCreateInput, ProjectInfo,
+    ProjectListItemDto, ProjectRestoreInput, ReconConfigInput, ReconDecideInput, ReconPageInput,
+    ReconRowDto, ReconRunInput, ReconStartDto, ReconStartInput, ReconSummaryDto, ReconValueDto,
+    SheetPreviewInput, SourceDto, TaskStatusInput, run,
 };

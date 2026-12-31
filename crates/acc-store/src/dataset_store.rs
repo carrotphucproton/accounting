@@ -7,6 +7,13 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct DatasetSummary {
+    pub id: String,
+    pub head_revision: u32,
+    pub row_count: u64,
+}
+
 const CHUNK_ROWS: usize = 4096;
 
 #[derive(Serialize, Deserialize)]
@@ -127,6 +134,29 @@ fn read_base_hash(blob: &[u8]) -> Result<Sha256, StoreError> {
 }
 
 impl ProjectStore {
+    pub fn list_datasets(&self) -> Result<Vec<DatasetSummary>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, head_revision, row_count FROM dataset ORDER BY id")?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, head, count) = row?;
+            out.push(DatasetSummary {
+                id,
+                head_revision: u32_from_i64(head)?,
+                row_count: u64::try_from(count).map_err(|_| encoding("negative row count"))?,
+            });
+        }
+        Ok(out)
+    }
+
     pub fn load_view(
         &self,
         dataset: DatasetId,

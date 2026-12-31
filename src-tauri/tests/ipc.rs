@@ -244,3 +244,133 @@ fn sheet_preview_slices_cached_cells_fast() {
         "repeated page preview too slow"
     );
 }
+
+#[test]
+fn quality_export_backup_and_audit_ui_flow() {
+    let dir = match tempfile::tempdir() {
+        Ok(d) => d,
+        Err(e) => panic!("tempdir: {e}"),
+    };
+    let mut desktop = Desktop::new(dir.path());
+    if let Err(e) = desktop.create_project("demo") {
+        panic!("create project: {:?}", e.code);
+    }
+    let tickets = match desktop.add_paths(&[sample("hoadon_A.xlsx")]) {
+        Ok(t) => t,
+        Err(e) => panic!("tickets: {:?}", e.code),
+    };
+    let ids: Vec<String> = tickets.iter().map(|t| t.ticket.clone()).collect();
+    if let Err(e) = desktop.import_start(&ids) {
+        panic!("import: {:?}", e.code);
+    }
+    let sources = match desktop.sources() {
+        Ok(s) => s,
+        Err(e) => panic!("sources: {:?}", e.code),
+    };
+    let source = match sources.first() {
+        Some(s) => s,
+        None => panic!("source missing"),
+    };
+    let sheet = match source.sheets.first() {
+        Some(s) => s,
+        None => panic!("sheet missing"),
+    };
+    let proposals = match desktop.proposals(&source.source_id) {
+        Ok(p) => p,
+        Err(e) => panic!("proposals: {:?}", e.code),
+    };
+    let proposal = match proposals.first() {
+        Some(p) => p,
+        None => panic!("proposal missing"),
+    };
+    let region = match proposal.region {
+        Some(r) => r,
+        None => panic!("region missing"),
+    };
+    let header_row = proposal.header_row.unwrap_or(0);
+    let columns = proposal
+        .columns
+        .iter()
+        .map(|c| ColumnSpec {
+            source_col: c.source_col,
+            header: c.header.clone(),
+            logical: LogicalType::Text,
+            norm: NormSpec::default(),
+        })
+        .collect();
+    let spec = TableSpec {
+        dataset: DatasetId::from_u128(777),
+        sheet: SheetId::parse_str(&sheet.sheet_id).unwrap_or_else(|e| panic!("{e}")),
+        region: Region::new(
+            region.start_row(),
+            region.start_col(),
+            region.end_row(),
+            region.end_col(),
+        )
+        .unwrap_or_else(|e| panic!("{e}")),
+        header_row,
+        data_start_row: header_row.saturating_add(1),
+        total_rows: proposal.total_rows.clone(),
+        date_1904: false,
+        columns,
+    };
+    if let Err(e) = desktop.confirm(&ImportConfirmInput {
+        sheet_id: sheet.sheet_id.clone(),
+        spec,
+    }) {
+        panic!("confirm: {:?}", e.code);
+    }
+    let dataset_id = DatasetId::from_u128(777).0.to_string();
+    let datasets = match desktop.datasets() {
+        Ok(d) => d,
+        Err(e) => panic!("datasets: {:?}", e.code),
+    };
+    assert_eq!(datasets.len(), 1);
+
+    let quality = match desktop.quality_run(&acc_desktop::DatasetIdInput {
+        dataset_id: dataset_id.clone(),
+    }) {
+        Ok(q) => q,
+        Err(e) => panic!("quality: {:?}", e.code),
+    };
+    assert!(quality.get("report").is_some());
+
+    let plan = match desktop.export_plan(&acc_desktop::ExportPlanInput {
+        dataset_id: dataset_id.clone(),
+        revision: 0,
+    }) {
+        Ok(p) => p,
+        Err(e) => panic!("export plan: {:?}", e.code),
+    };
+    let out = dir.path().join("out.xlsx");
+    let destination = match desktop.add_destination(std::slice::from_ref(&out)) {
+        Ok(t) => t,
+        Err(e) => panic!("destination: {:?}", e.code),
+    };
+    let ticket = destination
+        .first()
+        .map(|t| t.ticket.clone())
+        .unwrap_or_default();
+    let manifest = match desktop.export_start(&acc_desktop::ExportStartInput {
+        plan_id: plan.plan_id,
+        ticket,
+        acknowledged_losses: true,
+    }) {
+        Ok(m) => m,
+        Err(e) => panic!("export start: {:?}", e.code),
+    };
+    assert!(out.is_file());
+    assert_eq!(manifest.sha256.len(), 64);
+
+    let backup = match desktop.backup_create() {
+        Ok(b) => b,
+        Err(e) => panic!("backup: {:?}", e.code),
+    };
+    assert!(backup.file_name.ends_with(".zip"));
+    let audit = match desktop.audit_page(&acc_desktop::AuditPageInput { limit: 50 }) {
+        Ok(a) => a,
+        Err(e) => panic!("audit: {:?}", e.code),
+    };
+    assert!(audit.len() >= 3);
+    assert!(desktop.list_projects().is_ok());
+}

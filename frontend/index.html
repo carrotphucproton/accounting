@@ -3,34 +3,38 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kế toán offline - Nhập liệu</title>
+    <title>Kế toán offline</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <main>
-      <h1>Nhập dữ liệu kế toán</h1>
-      <section>
-        <input id="project-name" placeholder="Tên project" value="demo" />
-        <button id="create-project">Tạo project</button>
-        <button id="open-project">Mở project</button>
-        <span id="project-status"></span>
-      </section>
-      <section>
-        <button id="pick-files">Chọn tệp Excel</button>
-        <span id="ticket-status"></span>
-        <button id="start-import">Nhập</button>
-      </section>
-      <section>
-        <h2>Nguồn</h2>
-        <div id="sources"></div>
-      </section>
-      <section>
-        <h2>Xem trước sheet</h2>
-        <div id="preview"></div>
-        <button id="confirm" disabled>Xác nhận và lưu dataset</button>
-        <div id="dataset"></div>
-      </section>
-    </main>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">Kế toán offline</div>
+        <div id="project-badge" class="project-badge muted">Chưa mở project</div>
+        <nav id="nav" class="nav"></nav>
+        <div class="sidebar-footer">
+          <button id="backup-project" class="secondary" data-action="backup-create">Sao lưu project</button>
+          <span id="backup-status" class="muted small"></span>
+        </div>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <h1 id="page-title">Projects</h1>
+          <span id="task-summary" class="muted small"></span>
+        </header>
+        <section id="view" class="view" aria-live="polite"></section>
+      </main>
+    </div>
+    <div id="task-tray" class="task-tray" aria-label="Tiến trình"></div>
+    <dialog id="error-dialog" class="dialog">
+      <h2>Không thể thực hiện</h2>
+      <p id="error-code" class="error-code"></p>
+      <p id="error-message"></p>
+      <div class="dialog-actions">
+        <button data-action="close-error">Đóng</button>
+      </div>
+    </dialog>
+    <script src="./state.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>

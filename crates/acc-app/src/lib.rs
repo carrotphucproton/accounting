@@ -7,11 +7,15 @@ mod logging;
 mod orchestrator;
 mod project;
 
+pub use acc_export::{ExportManifest, ExportPlan};
 pub use logging::{LogGuard, init_logging, install_redacted_panic_hook};
 pub use orchestrator::{
     CancelOutcome, CommitGuard, JobContext, JobError, JobSpec, OrchestratorConfig, TaskOrchestrator,
 };
-pub use project::{PreviewCell, ProjectSession, ServiceError, SheetView, SourceView};
+pub use project::{
+    PreviewCell, ProjectSession, QualityView, ReconRowView, ReconSummaryView, ServiceError,
+    SheetView, SourceView, restore_project,
+};
 
 use acc_engine as _;
 use acc_export as _;
