@@ -91,7 +91,8 @@ Cập nhật: 2026-12-30.
   - `RuleConfig` hiện có rule/severity/columns/params; rule JSON declarative đầy đủ để P2.3.
   - `inspect` kiểm tra trùng id/thiếu phụ thuộc/chu trình `depends_on` (VAL-3003/VAL-3004), sắp topo trước priority/id; cancel được kiểm tra định kỳ mỗi 4096 dòng trong các vòng lặp row và trả `RES-6001`.
 - Reconciliation golden/perf (P3.7):
-  - `tests/golden_gate.rs` kiểm zero false auto-confirmed trên bộ synthetic curated: duplicate key không auto, unique pair auto hợp lệ, fuzzy chỉ Potential, group sum lệch -> Conflict.
+  - `tests/golden_gate.rs` kiểm zero false auto-confirmed với đúng dataset input từng case: kiểm group 1:1/1:N, pass/group autoConfirm, diffs rỗng, pass key + guard key duy nhất 1:1, compare field present/equal tolerance, outcomes khớp Matched/GroupMatched.
+  - Case curated: duplicate key, unique pair, guard collision X-1/X1, composite key trùng một phần, identity pass thứ hai lệch -> PendingReview, group sum lệch -> Conflict, group shared field lệch -> Conflict, fuzzy chỉ Potential.
   - `tests/perf_reconcile.rs` reconcile 20.000 dòng/2 phía (debug) ~1.06s, ngưỡng test 20s.
   - Giới hạn: chưa có golden sets thật từ người dùng (đang chờ ≥30 file đã ẩn danh); ngưỡng perf chính thức 200k/20s (release) chưa đo; test perf chỉ là smoke budget debug.
 - Reconciliation fuzzy (P3.6):
