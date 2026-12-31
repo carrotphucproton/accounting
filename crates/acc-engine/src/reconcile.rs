@@ -260,9 +260,11 @@ fn record_pair(
 ) {
     let profile = pass_profile(pass);
     let diffs = compare_diffs(cfg, a, b, row_a, row_b);
-    let rejected = rejections
-        .iter()
-        .any(|r| r.key_hash == canonical_pair_key(cfg, a, b, row_a, row_b, &pass.keys));
+    let rejected = rejections.iter().any(|r| {
+        cfg.config().passes.iter().any(|candidate| {
+            r.key_hash == canonical_pair_key(cfg, a, b, row_a, row_b, &candidate.keys)
+        })
+    });
     let key_conflict = cfg.config().passes.iter().any(|other| {
         other.identity
             && other.id != pass.id

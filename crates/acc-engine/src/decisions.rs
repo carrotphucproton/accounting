@@ -99,7 +99,7 @@ fn manual_proof(cfg: &ValidConfig, rows_a: &[RowId], rows_b: &[RowId]) -> Proof 
             u32::try_from(rows_b.len()).unwrap_or(0),
         ),
         aggregate: None,
-        origin: acc_model::Origin::System,
+        origin: acc_model::Origin::User(acc_model::TaskId::from_u128(0)),
     }
 }
 
@@ -143,15 +143,21 @@ fn check_exclusivity(
             }
         }
     }
-    let rows_a: BTreeSet<RowId> = decision.rows_a().iter().copied().collect();
-    let rows_b: BTreeSet<RowId> = decision.rows_b().iter().copied().collect();
-    for row in &rows_a {
-        if outcome_of(run, *row, true) == Some(Outcome::Matched) {
+    let target_rows_a: BTreeSet<RowId> = target_group
+        .and_then(|idx| run.groups.get(idx))
+        .map(|g| g.rows_a().iter().copied().collect())
+        .unwrap_or_default();
+    let target_rows_b: BTreeSet<RowId> = target_group
+        .and_then(|idx| run.groups.get(idx))
+        .map(|g| g.rows_b().iter().copied().collect())
+        .unwrap_or_default();
+    for row in decision.rows_a() {
+        if !target_rows_a.contains(row) && outcome_of(run, *row, true) == Some(Outcome::Matched) {
             return Err(err("REC-5004", "row A already matched"));
         }
     }
-    for row in &rows_b {
-        if outcome_of(run, *row, false) == Some(Outcome::Matched) {
+    for row in decision.rows_b() {
+        if !target_rows_b.contains(row) && outcome_of(run, *row, false) == Some(Outcome::Matched) {
             return Err(err("REC-5004", "row B already matched"));
         }
     }

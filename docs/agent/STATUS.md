@@ -96,7 +96,8 @@ Cập nhật: 2026-12-30.
   - `apply_decision` / `apply_decision_to_run`: kiểm expected row hashes (`PAT-4001`), exclusivity (`REC-5004`), Confirm PendingReview -> Matched, Confirm Conflict -> Conflict (UserConfirmed), Reject/Unmatch -> Unmatched (UserRejected), Note giữ nguyên, Confirm Potential/Ambiguous tạo Manual group kèm diffs; validate_run lại sau decision.
   - `decision_rejection` tạo `Rejection` hash key+compare để lần reconcile sau không auto-confirm cặp đã reject; T26 test patch note không liên quan rồi rerun vẫn PendingReview.
   - Test đủ transition, stale hash, exclusivity, reject rejection.
-  - Giới hạn: decision chưa lưu store/audit, chưa có decision sequence/optimistic concurrency ngoài row hash, chưa có API note lưu vết; confirm Ambiguous nhiều dòng tạo manual group một lần (chưa hỗ trợ chọn subset lặp lại).
+  - P4.2 fix: Reject/Unmatch cho phép trên cặp AutoConfirmed/Matched (chỉ chặn REC-5004 nếu row matched nằm ngoài target group); `decision_rejection`/reconcile kiểm rejection hash theo mọi pass; manual group dùng Origin::User; test reject auto-confirmed và pair chỉ match pass 2.
+  - Giới hạn: decision chưa lưu store/audit, chưa có decision sequence/optimistic concurrency ngoài row hash, chưa có API note lưu vết; confirm Ambiguous nhiều dòng tạo manual group một lần; `Rejection` chưa có source reference, kế hoạch bổ sung ở P5.
 - Patch engine (P4.1):
   - `acc-model::patch`: `PatchSetId`, `PatchKind`, `PatchOp` (SetCell/ExcludeRow/RestoreRow), `PatchSet`, `AppliedPatch`; thêm `RowClass::Excluded`.
   - `apply_patch` all-or-nothing trên clone view, kiểm dataset id, cell/row hash precondition (`PAT-4001`), normalize new value theo cột, trả inverse ops và revision+1, hash before/after; `cell_hash`/`row_hash`/`dataset_hash` deterministic trên normalized value + row class.

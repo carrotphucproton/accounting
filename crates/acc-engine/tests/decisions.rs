@@ -346,3 +346,94 @@ fn t26_rejection_survives_unrelated_patch_on_rerun() {
         Some(Outcome::PendingReview)
     );
 }
+
+#[test]
+fn reject_auto_confirmed_pair_unmatches_and_records_rejection() {
+    let cfg = config(None);
+    let a = view(10, &[("X", "10", "n")]);
+    let b = view(20, &[("X", "10", "n")]);
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    let run =
+        reconcile(&valid, &a, &b, &[], &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        run.outcomes_a.first().map(|o| o.outcome),
+        Some(Outcome::Matched)
+    );
+    let expected = hashes(&a, &b, &[RowId(0)], &[RowId(0)]);
+    let reject = Decision::new(
+        DecisionAction::Reject,
+        vec![RowId(0)],
+        vec![RowId(0)],
+        expected,
+        Some("wrong".into()),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    let (next, delta) =
+        apply_decision_to_run(&valid, &a, &b, &run, &reject).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(delta.to, Outcome::Unmatched);
+    assert_eq!(
+        next.outcomes_a.first().map(|o| o.outcome),
+        Some(Outcome::Unmatched)
+    );
+    assert!(
+        next.groups
+            .iter()
+            .any(|g| g.state() == ReviewState::UserRejected)
+    );
+    assert!(decision_rejection(&valid, &a, &b, &reject).is_some());
+}
+
+#[test]
+fn rejection_blocks_pair_matched_only_by_second_pass() {
+    let mut cfg = config(None);
+    cfg.passes = vec![
+        ReconPass {
+            id: PassId("p1".into()),
+            kind: PassKind::Exact,
+            identity: false,
+            keys: vec![KeyPair {
+                a: "no".into(),
+                b: "no".into(),
+            }],
+            profile: None,
+            auto_confirm: Some(false),
+        },
+        ReconPass {
+            id: PassId("p2".into()),
+            kind: PassKind::Exact,
+            identity: true,
+            keys: vec![KeyPair {
+                a: "amount".into(),
+                b: "amount".into(),
+            }],
+            profile: None,
+            auto_confirm: None,
+        },
+    ];
+    let a = view(10, &[("X", "10", "n")]);
+    let b = view(20, &[("Y", "10", "n")]);
+    let valid = validate_config(&cfg, &spec(10), &spec(20)).unwrap_or_else(|e| panic!("{e:?}"));
+    let run =
+        reconcile(&valid, &a, &b, &[], &CancelToken::new()).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        run.outcomes_a.first().map(|o| o.outcome),
+        Some(Outcome::Matched)
+    );
+    let expected = hashes(&a, &b, &[RowId(0)], &[RowId(0)]);
+    let reject = Decision::new(
+        DecisionAction::Reject,
+        vec![RowId(0)],
+        vec![RowId(0)],
+        expected,
+        Some("wrong".into()),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    let rejection =
+        decision_rejection(&valid, &a, &b, &reject).unwrap_or_else(|| panic!("rejection missing"));
+    let rerun = reconcile(&valid, &a, &b, &[rejection], &CancelToken::new())
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        rerun.outcomes_a.first().map(|o| o.outcome),
+        Some(Outcome::PendingReview)
+    );
+}
