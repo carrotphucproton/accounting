@@ -35,12 +35,13 @@ Cập nhật: 2026-12-31.
 | P5.2 fix | Verify chấp nhận ô/dòng cuối Missing; chặn backup vào file nội bộ ngoài backups/; kiểm SHA-256 source trước/sau nén | xem commit P5.2 fix |
 | P6.1 | SPA đầy đủ route projects/files/quality/recon/review/history/export; IPC backup/restore/quality/recon/decision/export/audit; test UI state + E2E desktop | xem commit P6.1 |
 | P6.1 fix | Nạp source path/hash khi reopen cho export; export_start kiểm tra stale plan + giữ ticket khi lỗi; frontend dùng headRevision; backup_default không ghi đè | xem commit P6.1 fix |
+| P6.2 | Cấu hình NSIS + WebView2 offline, script build/kiểm tra offline, checklist parallel run, báo cáo MVP readiness | xem commit P6.2 (Windows build X-08 vẫn BLOCKED) |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
 
 ## Task kế
-- **P6.2**: offline installer, parallel run.
+- **Windows offline build & parallel run**: chạy `scripts/build_offline_installer.ps1` trên Windows 10/11 sạch và điền `docs/parallel-run.md`; X-08 vẫn BLOCKED trên Linux.
 
 ## Giới hạn còn nợ (gom từ các báo cáo)
 - Phase 0:
@@ -113,6 +114,11 @@ Cập nhật: 2026-12-31.
   - Hỗ trợ Decimal cột có currency và Money column với `RawValue::Number`/`Text`; hash inverse lấy từ giá trị thực sau khi set.
   - `set_value` xử lý `Normalized::Missing` và `Invalid(MissingValue)` cho mọi ColumnValues bằng cách xoá slot (None); test apply/undo ô rỗng cho Text/Code/Decimal/Date/DateTime/Bool.
   - Giới hạn: chưa check rule version, chưa lưu PatchSet/audit/redo stack vào store; row exclusion dùng RowClass::Excluded nên reconcile coi là excluded.
+- Packaging/MVP (P6.2):
+  - `src-tauri/tauri.conf.json` bật bundle NSIS và `webviewInstallMode: offlineInstaller`; CSP không cho remote; capability chỉ core/dialog.
+  - Thêm `scripts/check_offline_ready.py` và `scripts/build_offline_installer.ps1` (build --offline --locked, test frontend, ký/xuất SHA-256), test `offline_package` kiểm config không có network API/plugin.
+  - Thêm `docs/parallel-run.md` và `docs/mvp-readiness.md` ghi trung thực: X-08 Windows 10/11 offline, đo 200k release, mở Excel thật và parallel run 3 kỳ chưa thực hiện được trong môi trường Linux hiện tại.
+  - Giới hạn: chưa tạo được installer .exe trên máy Linux này; chưa có chữ ký số; không tuyên bố đạt MVP acceptance khi chưa có bằng chứng thật.
 - Desktop/UI (P6.1):
   - Frontend tĩnh (`frontend/index.html`, `app.js`, `state.js`, `style.css`) có hash router cho `/projects`, `/p/:id/files`, `/p/:id/quality`, `/p/:id/recon/new`, `/p/:id/recon/:run`, `/p/:id/review`, `/p/:id/history`, `/p/:id/export`; AppShell, TaskTray, ErrorDialog, trạng thái loading/empty/error/incomplete.
   - Files: pick/inspect/import, sheet preview có phân trang, chọn kiểu cột, xác nhận dataset, xem dataset page. Quality: chạy `inspect`, hiển thị finding/rule/suggestion. Recon: form pass/key/compare, validate/start, summary, tab outcome, phân trang dòng. Review: chọn dòng A/B, so sánh text hai phía, confirm/reject/unmatch/note; outcome rủi ro không bulk-confirm và không auto-focus confirm. History: audit timeline. Export: plan, danh sách losses bắt buộc acknowledge, chọn đích, write verified.
