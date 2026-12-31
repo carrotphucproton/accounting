@@ -43,13 +43,17 @@ pub struct ReconPass {
 impl ReconPass {
     #[must_use]
     pub fn auto_confirming(&self) -> bool {
-        self.auto_confirm.unwrap_or(
-            self.identity
-                && self
-                    .profile
-                    .as_ref()
-                    .is_none_or(|p| p.0.as_ref() == "strict"),
-        )
+        match self.auto_confirm {
+            Some(value) => value,
+            None => {
+                self.identity
+                    && matches!(self.kind, PassKind::Exact | PassKind::Composite)
+                    && self
+                        .profile
+                        .as_ref()
+                        .is_none_or(|p| p.0.as_ref() == "strict")
+            }
+        }
     }
 }
 

@@ -115,6 +115,17 @@ fn validate_pass(
     {
         return Err(err("VAL-3103", "pass profile is empty"));
     }
+    if pass.kind == acc_model::PassKind::Normalized {
+        let Some(profile) = &pass.profile else {
+            return Err(err("VAL-3103", "normalized pass needs an explicit profile"));
+        };
+        if !matches!(
+            profile.0.as_ref(),
+            "strict" | "trim_case_nfc" | "code_zero_strip"
+        ) {
+            return Err(err("VAL-3103", "unknown normalized profile"));
+        }
+    }
     for key in &pass.keys {
         if key.a.trim().is_empty() || key.b.trim().is_empty() {
             return Err(err("VAL-3103", "empty key column"));
@@ -158,6 +169,31 @@ pub fn validate_config(
         let ca = require_column(a, &compare.a, "A")?;
         let cb = require_column(b, &compare.b, "B")?;
         require_key_pair(ca, cb)?;
+        let numeric = matches!(
+            ca.logical,
+            LogicalType::Integer | LogicalType::Decimal | LogicalType::Money
+        );
+        let date_like = matches!(ca.logical, LogicalType::Date | LogicalType::DateTime);
+        if numeric {
+            if compare.tolerance_days != 0 {
+                return Err(err(
+                    "VAL-3103",
+                    "toleranceDays is only valid for date comparisons",
+                ));
+            }
+        } else if date_like {
+            if compare.tolerance != rust_decimal::Decimal::ZERO {
+                return Err(err(
+                    "VAL-3103",
+                    "numeric tolerance is only valid for numeric comparisons",
+                ));
+            }
+        } else if compare.tolerance != rust_decimal::Decimal::ZERO || compare.tolerance_days != 0 {
+            return Err(err(
+                "VAL-3103",
+                "tolerance is not valid for text or boolean comparisons",
+            ));
+        }
     }
     if let Some(group) = &cfg.group {
         if group.keys.is_empty() {

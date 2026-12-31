@@ -89,6 +89,7 @@ Cập nhật: 2026-12-30.
   - `propose_mapping(a,b)` so khớp header đã chuẩn hoá NFC/lowercase/bỏ dấu phân cách, fallback Levenshtein; chỉ đề xuất cặp cùng kiểu tương thích (Text/Code, Integer/Decimal, Date/DateTime), không tự áp dụng.
   - `validate_config(cfg,a,b)` trả `ValidConfig` (chỉ tạo qua hàm này), kiểm side dataset, required, pass id/key/profile, compare/tolerance/type compatibility, group keys/tolerance, fuzzy topK/minScore/block; lỗi `VAL-3101` thiếu cột, `VAL-3102` lệch kiểu, `VAL-3103` cấu hình sai, `VAL-3104` sai dataset side.
   - Chưa có mapping UI/confirm flow, chưa dùng `strsim`; similarity tự viết Levenshtein; shape `GroupConfig`/`FuzzyConfig` là tạm, chốt đầy đủ ở P3.5/P3.6.
+  - P3.2 fix: `auto_confirming` mặc định chỉ true cho identity Exact/Composite với profile strict; Normalized bắt buộc profile thuộc {strict, trim_case_nfc, code_zero_strip}; tolerance/toleranceDays phải khớp kiểu cột compare (số vs ngày vs text/bool).
 - Reconciliation reference (P3.1):
   - `crates/acc-engine/tests/common/reference.rs` là oracle test-only, O(n*m), không được import vào production; hiện hỗ trợ exact/composite keys, loại dòng Excluded/Invalid, compare diffs (Conflict), contradiction giữa các identity pass, autoConfirm và normalization loose.
   - Hand cases: T08 duplicate keys -> Ambiguous; T09 second record equal after normalization -> Ambiguous; T10 two identity passes point to different partners -> Ambiguous; unique pair + compare -> Matched/Conflict; Excluded/Invalid classification.

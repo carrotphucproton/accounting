@@ -196,3 +196,147 @@ fn config_rejects_wrong_side_dataset_and_bad_pass() {
         Some("VAL-3103")
     );
 }
+
+#[test]
+fn auto_confirm_default_depends_on_kind_and_profile() {
+    let normalized = ReconPass {
+        id: PassId("p1".into()),
+        kind: PassKind::Normalized,
+        identity: true,
+        keys: vec![key("no", "no")],
+        profile: None,
+        auto_confirm: None,
+    };
+    assert!(!normalized.auto_confirming());
+    let normalized_explicit = ReconPass {
+        auto_confirm: Some(true),
+        ..normalized
+    };
+    assert!(normalized_explicit.auto_confirming());
+    let composite = ReconPass {
+        id: PassId("p2".into()),
+        kind: PassKind::Composite,
+        identity: true,
+        keys: vec![key("no", "no")],
+        profile: Some(acc_model::ProfileId("strict".into())),
+        auto_confirm: None,
+    };
+    assert!(composite.auto_confirming());
+}
+
+#[test]
+fn normalized_pass_requires_valid_profile() {
+    let a = spec(1, &[("no", LogicalType::Code)]);
+    let b = spec(2, &[("no", LogicalType::Code)]);
+    let missing = cfg(
+        1,
+        2,
+        vec![ReconPass {
+            id: PassId("p1".into()),
+            kind: PassKind::Normalized,
+            identity: true,
+            keys: vec![key("no", "no")],
+            profile: None,
+            auto_confirm: None,
+        }],
+        Vec::new(),
+    );
+    assert_eq!(
+        validate_config(&missing, &a, &b).err().map(|e| e.code),
+        Some("VAL-3103")
+    );
+    let unknown = cfg(
+        1,
+        2,
+        vec![ReconPass {
+            id: PassId("p1".into()),
+            kind: PassKind::Normalized,
+            identity: true,
+            keys: vec![key("no", "no")],
+            profile: Some(acc_model::ProfileId("nope".into())),
+            auto_confirm: None,
+        }],
+        Vec::new(),
+    );
+    assert_eq!(
+        validate_config(&unknown, &a, &b).err().map(|e| e.code),
+        Some("VAL-3103")
+    );
+    let ok = cfg(
+        1,
+        2,
+        vec![ReconPass {
+            id: PassId("p1".into()),
+            kind: PassKind::Normalized,
+            identity: true,
+            keys: vec![key("no", "no")],
+            profile: Some(acc_model::ProfileId("trim_case_nfc".into())),
+            auto_confirm: None,
+        }],
+        Vec::new(),
+    );
+    assert!(validate_config(&ok, &a, &b).is_ok());
+}
+
+#[test]
+fn compare_tolerance_must_match_column_type() {
+    let a = spec(
+        1,
+        &[
+            ("no", LogicalType::Code),
+            ("amount", LogicalType::Decimal),
+            ("ngay", LogicalType::Date),
+        ],
+    );
+    let b = spec(
+        2,
+        &[
+            ("no", LogicalType::Code),
+            ("amount", LogicalType::Decimal),
+            ("ngay", LogicalType::Date),
+        ],
+    );
+    let base_pass = || pass("p1", PassKind::Exact, vec![key("no", "no")]);
+    let amount_bad = cfg(
+        1,
+        2,
+        vec![base_pass()],
+        vec![ComparePair {
+            a: "amount".into(),
+            b: "amount".into(),
+            tolerance: Default::default(),
+            tolerance_days: 1,
+        }],
+    );
+    assert_eq!(
+        validate_config(&amount_bad, &a, &b).err().map(|e| e.code),
+        Some("VAL-3103")
+    );
+    let date_bad = cfg(
+        1,
+        2,
+        vec![base_pass()],
+        vec![ComparePair {
+            a: "ngay".into(),
+            b: "ngay".into(),
+            tolerance: "1".parse().unwrap_or_default(),
+            tolerance_days: 0,
+        }],
+    );
+    assert_eq!(
+        validate_config(&date_bad, &a, &b).err().map(|e| e.code),
+        Some("VAL-3103")
+    );
+    let amount_ok = cfg(
+        1,
+        2,
+        vec![base_pass()],
+        vec![ComparePair {
+            a: "amount".into(),
+            b: "amount".into(),
+            tolerance: "0".parse().unwrap_or_default(),
+            tolerance_days: 0,
+        }],
+    );
+    assert!(validate_config(&amount_ok, &a, &b).is_ok());
+}
