@@ -86,7 +86,7 @@ Cập nhật: 2026-12-30.
 - Reconciliation reference (P3.1):
   - `crates/acc-engine/tests/common/reference.rs` là oracle test-only, O(n*m), không được import vào production; hiện hỗ trợ exact/composite keys, loại dòng Excluded/Invalid, compare diffs (Conflict), contradiction giữa các identity pass, autoConfirm và normalization loose.
   - Hand cases: T08 duplicate keys -> Ambiguous; T09 second record equal after normalization -> Ambiguous; T10 two identity passes point to different partners -> Ambiguous; unique pair + compare -> Matched/Conflict; Excluded/Invalid classification.
-  - Oracle chưa có group rule, guard key, fuzzy candidates và run group; sẽ dùng cho differential ở P3.4/P3.5.
+  - Oracle chưa có group rule, guard key collision, fuzzy candidates và run group; contradiction chỉ dựa trên identity pair 1:1; sẽ dùng cho differential ở P3.4/P3.5.
 - Declarative user rules & suggestions (P2.3):
   - `parse_user_rules`/`parse_rule_set` nhận JSON `{ "rules": [...] }`, từ chối unknown fields/operator lạ/id không bắt đầu `U-`/version 0/trùng id/regex lỗi; operators đóng: `required, unique, equals, compare, in_set, length, regex, date_between, sum_equals`.
   - `when` hỗ trợ mọi operator trừ `unique`; `unique` là assert theo cột, nhóm dòng trùng và phát 1 finding/nhóm; `regex` dùng crate `regex = "1"` đã được Hanzo duyệt, pattern giới hạn 512 byte.

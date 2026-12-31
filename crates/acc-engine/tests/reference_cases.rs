@@ -1,8 +1,8 @@
 #[path = "common/reference.rs"]
 mod reference;
 
-use acc_model::{Normalized, Outcome, RowId};
-use reference::{RefConfig, RefPass, RefRow, reference_reconcile};
+use acc_model::{CurrencyCode, Normalized, Outcome, RowId};
+use reference::{RefConfig, RefPass, RefResult, RefRow, reference_reconcile};
 use std::collections::BTreeMap;
 
 fn text(value: &str) -> Normalized {
@@ -41,11 +41,35 @@ fn cfg(passes: Vec<RefPass>) -> RefConfig {
     }
 }
 
+fn check_oracle(result: &RefResult, rows_a: &[RefRow], rows_b: &[RefRow]) {
+    let ids_a: std::collections::BTreeSet<RowId> = rows_a.iter().map(|r| r.id).collect();
+    let ids_b: std::collections::BTreeSet<RowId> = rows_b.iter().map(|r| r.id).collect();
+    assert_eq!(result.outcomes_a.len(), rows_a.len());
+    assert_eq!(result.outcomes_b.len(), rows_b.len());
+    assert_eq!(
+        result
+            .outcomes_a
+            .keys()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>(),
+        ids_a
+    );
+    assert_eq!(
+        result
+            .outcomes_b
+            .keys()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>(),
+        ids_b
+    );
+}
+
 #[test]
 fn t08_duplicate_keys_are_ambiguous() {
     let a = vec![row(0, &[("no", text("X"))]), row(1, &[("no", text("X"))])];
     let b = vec![row(0, &[("no", text("X"))])];
     let result = reference_reconcile(&a, &b, &cfg(vec![exact_pass(&[("no", "no")])]));
+    check_oracle(&result, &a, &b);
     assert_eq!(result.outcomes_a.get(&RowId(0)), Some(&Outcome::Ambiguous));
     assert_eq!(result.outcomes_a.get(&RowId(1)), Some(&Outcome::Ambiguous));
     assert_eq!(result.outcomes_b.get(&RowId(0)), Some(&Outcome::Ambiguous));
@@ -59,6 +83,7 @@ fn t09_second_equal_record_after_normalization_is_ambiguous() {
     let mut pass = exact_pass(&[("no", "no")]);
     pass.loose = true;
     let result = reference_reconcile(&a, &b, &cfg(vec![pass]));
+    check_oracle(&result, &a, &b);
     assert!(
         result
             .outcomes_a
@@ -86,6 +111,7 @@ fn t10_two_identity_passes_point_to_different_partners() {
     let mut p2 = exact_pass(&[("alt", "alt")]);
     p2.id = "p2".into();
     let result = reference_reconcile(&a, &b, &cfg(vec![p1, p2]));
+    check_oracle(&result, &a, &b);
     assert_eq!(result.outcomes_a.get(&RowId(0)), Some(&Outcome::Ambiguous));
     assert!(
         result
@@ -103,6 +129,7 @@ fn exact_unique_pair_is_matched_and_compared() {
     let mut config = cfg(vec![exact_pass(&[("no", "no")])]);
     config.compare = vec![("amount".into(), "amount".into())];
     let result = reference_reconcile(&a, &b, &config);
+    check_oracle(&result, &a, &b);
     assert_eq!(result.outcomes_a.get(&RowId(0)), Some(&Outcome::Matched));
     assert_eq!(result.outcomes_b.get(&RowId(0)), Some(&Outcome::Matched));
     assert_eq!(result.pairs.len(), 1);
@@ -122,6 +149,7 @@ fn compare_difference_is_conflict_and_unmatched_rows_stay_unmatched() {
     let mut config = cfg(vec![exact_pass(&[("no", "no")])]);
     config.compare = vec![("amount".into(), "amount".into())];
     let result = reference_reconcile(&a, &b, &config);
+    check_oracle(&result, &a, &b);
     assert_eq!(result.outcomes_a.get(&RowId(0)), Some(&Outcome::Conflict));
     assert_eq!(result.outcomes_b.get(&RowId(0)), Some(&Outcome::Conflict));
     assert_eq!(result.outcomes_a.get(&RowId(1)), Some(&Outcome::Unmatched));
@@ -139,6 +167,38 @@ fn excluded_and_invalid_rows_are_classified() {
     ];
     let b = vec![row(0, &[("no", text("X"))])];
     let result = reference_reconcile(&a, &b, &cfg(vec![exact_pass(&[("no", "no")])]));
+    check_oracle(&result, &a, &b);
     assert_eq!(result.outcomes_a.get(&RowId(0)), Some(&Outcome::Excluded));
     assert_eq!(result.outcomes_a.get(&RowId(1)), Some(&Outcome::Invalid));
+}
+
+#[test]
+fn more_a_rows_than_b_rows_preserves_every_outcome_key() {
+    let a = vec![
+        row(0, &[("no", text("X"))]),
+        row(1, &[("no", text("Y"))]),
+        row(2, &[("no", text("Z"))]),
+    ];
+    let b = vec![row(0, &[("no", text("X"))])];
+    let result = reference_reconcile(&a, &b, &cfg(vec![exact_pass(&[("no", "no")])]));
+    check_oracle(&result, &a, &b);
+    assert_eq!(result.outcomes_a.get(&RowId(0)), Some(&Outcome::Matched));
+    assert_eq!(result.outcomes_a.get(&RowId(1)), Some(&Outcome::Unmatched));
+    assert_eq!(result.outcomes_a.get(&RowId(2)), Some(&Outcome::Unmatched));
+    assert_eq!(result.outcomes_b.get(&RowId(0)), Some(&Outcome::Matched));
+}
+
+#[test]
+fn money_currency_is_part_of_key() {
+    let money = |amount: &str, currency: &str| Normalized::Money {
+        amount: amount.parse().unwrap_or_default(),
+        currency: Some(CurrencyCode(Box::from(currency))),
+    };
+    let a = vec![row(0, &[("no", text("X")), ("amount", money("10", "VND"))])];
+    let b = vec![row(0, &[("no", text("X")), ("amount", money("10", "USD"))])];
+    let result = reference_reconcile(&a, &b, &cfg(vec![exact_pass(&[("amount", "amount")])]));
+    check_oracle(&result, &a, &b);
+    assert_eq!(result.outcomes_a.get(&RowId(0)), Some(&Outcome::Unmatched));
+    assert_eq!(result.outcomes_b.get(&RowId(0)), Some(&Outcome::Unmatched));
+    assert!(result.pairs.is_empty());
 }

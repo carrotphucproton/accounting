@@ -48,7 +48,11 @@ fn canonical_key(value: &Normalized, loose: bool) -> Option<String> {
         Normalized::Text(s) | Normalized::Code(s) => s.to_string(),
         Normalized::Integer(n) => format!("i:{n}"),
         Normalized::Decimal(n) => format!("d:{}", n.normalize()),
-        Normalized::Money { amount, .. } => format!("m:{}", amount.normalize()),
+        Normalized::Money { amount, currency } => format!(
+            "m:{}:{}",
+            amount.normalize(),
+            currency.as_ref().map_or("", |c| c.0.as_ref())
+        ),
         Normalized::Date(d) => format!("date:{d}"),
         Normalized::DateTime(d) => format!("dt:{d}"),
         Normalized::Bool(b) => format!("b:{b}"),
@@ -96,6 +100,8 @@ pub fn reference_reconcile(rows_a: &[RefRow], rows_b: &[RefRow], cfg: &RefConfig
     let mut outcomes_b = BTreeMap::new();
     for row in rows_a {
         outcomes_a.insert(row.id, Outcome::Unmatched);
+    }
+    for row in rows_b {
         outcomes_b.insert(row.id, Outcome::Unmatched);
     }
     let mut excluded_or_invalid = BTreeSet::new();
@@ -196,6 +202,14 @@ pub fn reference_reconcile(rows_a: &[RefRow], rows_b: &[RefRow], cfg: &RefConfig
     }
 
     let mut locked: BTreeSet<(usize, RowId)> = BTreeSet::new();
+    for (side, id) in &ambiguous_nodes {
+        if *side == 0 {
+            outcomes_a.insert(*id, Outcome::Ambiguous);
+        } else {
+            outcomes_b.insert(*id, Outcome::Ambiguous);
+        }
+        locked.insert((*side, *id));
+    }
     let mut pairs = Vec::new();
     for pass in &cfg.passes {
         let mut map_a: BTreeMap<String, Vec<&RefRow>> = BTreeMap::new();
