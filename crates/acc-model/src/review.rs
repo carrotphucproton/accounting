@@ -3,6 +3,7 @@
 use crate::{ColumnId, GroupId, ModelError, Normalized, RowId, Sha256, StepId, TaskId};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -324,5 +325,54 @@ impl Decision {
             expected_row_hashes,
             reason,
         })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RowOutcome {
+    pub row: RowId,
+    pub outcome: Outcome,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RunResult {
+    pub outcomes_a: Vec<RowOutcome>,
+    pub outcomes_b: Vec<RowOutcome>,
+    pub groups: Vec<MatchGroup>,
+    #[serde(default)]
+    pub diagnostics: Vec<Box<str>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum InvariantId {
+    I1,
+    I2,
+    I3,
+    I4,
+    I5,
+    I6,
+    I7,
+    I8,
+    I9,
+    I10,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ValidationViolation {
+    pub invariant: InvariantId,
+    pub message: Box<str>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ValidationReport {
+    pub violations: Vec<ValidationViolation>,
+    #[serde(default)]
+    pub unparseable: BTreeMap<Box<str>, u64>,
+}
+
+impl ValidationReport {
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.violations.is_empty()
     }
 }

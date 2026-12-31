@@ -12,6 +12,7 @@ mod proposal;
 mod rules;
 mod suggestion;
 mod user_rules;
+mod validate;
 
 pub use config::{ValidConfig, propose_mapping, validate_config};
 pub use normalization::normalize;
@@ -22,3 +23,4 @@ pub use rules::{
 };
 pub use suggestion::suggest;
 pub use user_rules::{parse_rule_set, parse_user_rules};
+pub use validate::validate_run;
