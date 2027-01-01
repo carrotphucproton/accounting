@@ -1,0 +1,69 @@
+name: Windows offline installer
+
+"on":
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows-package:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal --component rustfmt --component clippy
+          rustup default 1.101.0
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Tauri CLI v2
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Check offline packaging configuration
+        run: python scripts/check_offline_ready.py
+
+      - name: Frontend state tests
+        run: node --test frontend/state.test.cjs
+
+      - name: Format check
+        run: cargo fmt --all --check
+
+      - name: Dependency graph
+        run: python scripts/check_deps.py
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --offline -- -D warnings
+
+      - name: Workspace tests
+        run: cargo test --workspace --offline
+
+      - name: Build NSIS offline installer
+        shell: pwsh
+        run: pwsh scripts/build_offline_installer.ps1
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-offline-installer
+          path: |
+            dist/*.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Create GitHub Release for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${{ github.ref_name }}" dist/*.exe dist/SHA256SUMS.txt --title "${{ github.ref_name }}" --generate-notes

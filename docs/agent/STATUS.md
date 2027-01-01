@@ -36,6 +36,7 @@ Cập nhật: 2026-12-31.
 | P6.1 | SPA đầy đủ route projects/files/quality/recon/review/history/export; IPC backup/restore/quality/recon/decision/export/audit; test UI state + E2E desktop | xem commit P6.1 |
 | P6.1 fix | Nạp source path/hash khi reopen cho export; export_start kiểm tra stale plan + giữ ticket khi lỗi; frontend dùng headRevision; backup_default không ghi đè | xem commit P6.1 fix |
 | P6.2 | Cấu hình NSIS + WebView2 offline, script build/kiểm tra offline, checklist parallel run, báo cáo MVP readiness | xem commit P6.2 (Windows build X-08 vẫn BLOCKED) |
+| CI Windows package | GitHub Actions `windows-package.yml`: dispatch/tag `v*`, build NSIS offline installer, upload artifact/release | xem commit CI Windows package |
 
 ## Kết luận kiểm tra độc lập
 - **P1.5 ĐẠT** tại commit `ed6ba1a` theo kiểm tra độc lập ngày 2026-12-30.
@@ -119,6 +120,7 @@ Cập nhật: 2026-12-31.
   - Thêm `scripts/check_offline_ready.py` và `scripts/build_offline_installer.ps1` (build --offline --locked, test frontend, ký/xuất SHA-256), test `offline_package` kiểm config không có network API/plugin.
   - Thêm `docs/parallel-run.md` và `docs/mvp-readiness.md` ghi trung thực: X-08 Windows 10/11 offline, đo 200k release, mở Excel thật và parallel run 3 kỳ chưa thực hiện được trong môi trường Linux hiện tại.
   - Giới hạn: chưa tạo được installer .exe trên máy Linux này; chưa có chữ ký số; không tuyên bố đạt MVP acceptance khi chưa có bằng chứng thật.
+  - CI mới `.github/workflows/windows-package.yml` chạy `windows-latest` khi `workflow_dispatch` hoặc push tag `v*`: cài Rust 1.101.0/Node/Tauri CLI v2, chạy offline config check, frontend test, fmt, clippy, test, build NSIS, upload artifact `windows-offline-installer` và tạo GitHub Release cho tag. Runner Windows được phép dùng mạng khi build để tải WebView2 offline installer; yêu cầu offline chỉ áp dụng khi cài/chạy. Việc test cài đặt trên Windows 10/11 sạch, đo 200k release, mở Excel thật và parallel run vẫn phải làm thủ công theo `docs/parallel-run.md`.
 - Desktop/UI (P6.1):
   - Frontend tĩnh (`frontend/index.html`, `app.js`, `state.js`, `style.css`) có hash router cho `/projects`, `/p/:id/files`, `/p/:id/quality`, `/p/:id/recon/new`, `/p/:id/recon/:run`, `/p/:id/review`, `/p/:id/history`, `/p/:id/export`; AppShell, TaskTray, ErrorDialog, trạng thái loading/empty/error/incomplete.
   - Files: pick/inspect/import, sheet preview có phân trang, chọn kiểu cột, xác nhận dataset, xem dataset page. Quality: chạy `inspect`, hiển thị finding/rule/suggestion. Recon: form pass/key/compare, validate/start, summary, tab outcome, phân trang dòng. Review: chọn dòng A/B, so sánh text hai phía, confirm/reject/unmatch/note; outcome rủi ro không bulk-confirm và không auto-focus confirm. History: audit timeline. Export: plan, danh sách losses bắt buộc acknowledge, chọn đích, write verified.

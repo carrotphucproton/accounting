@@ -9,7 +9,12 @@ node --test frontend/state.test.cjs
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --offline --locked -- -D warnings
 cargo test --workspace --offline --locked
-cargo tauri build --bundles nsis --config src-tauri/tauri.conf.json
+Push-Location src-tauri
+try {
+    cargo tauri build --bundles nsis
+} finally {
+    Pop-Location
+}
 
 $installer = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" | Select-Object -First 1
 if (-not $installer) { throw "NSIS installer was not produced" }
