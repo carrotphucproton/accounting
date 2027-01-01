@@ -156,9 +156,6 @@ fn strip_verbatim(path: PathBuf) -> PathBuf {
 }
 
 fn normalize_path(path: &Path) -> PathBuf {
-    if let Ok(canonical) = std::fs::canonicalize(path) {
-        return strip_verbatim(canonical);
-    }
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
@@ -166,12 +163,25 @@ fn normalize_path(path: &Path) -> PathBuf {
             .map(|dir| dir.join(path))
             .unwrap_or_else(|_| path.to_path_buf())
     };
-    if let (Some(parent), Some(name)) = (absolute.parent(), absolute.file_name())
-        && let Ok(parent) = std::fs::canonicalize(parent)
-    {
-        return strip_verbatim(parent).join(name);
+    let mut current = absolute.as_path();
+    let mut suffix: Vec<std::ffi::OsString> = Vec::new();
+    loop {
+        if let Ok(canonical) = std::fs::canonicalize(current) {
+            let mut out = strip_verbatim(canonical);
+            for part in suffix.iter().rev() {
+                out.push(part);
+            }
+            return out;
+        }
+        let Some(name) = current.file_name() else {
+            return absolute;
+        };
+        suffix.push(name.to_os_string());
+        let Some(parent) = current.parent() else {
+            return absolute;
+        };
+        current = parent;
     }
-    absolute
 }
 
 fn verify_archive_sources(archive: &Path) -> Result<(), StoreError> {
