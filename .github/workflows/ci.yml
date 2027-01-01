@@ -17,5 +17,8 @@ jobs:
         run: python3 scripts/check_deps.py
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Generate large test sample
+        run: cargo run --release --manifest-path spikes/p0/Cargo.toml --bin gen_1m -- samples/large_200k.xlsx 200000
+
       - name: Test
         run: cargo test --workspace

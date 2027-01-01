@@ -48,6 +48,9 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --offline -- -D warnings
 
+      - name: Generate large test sample
+        run: cargo run --release --manifest-path spikes/p0/Cargo.toml --bin gen_1m -- samples/large_200k.xlsx 200000
+
       - name: Workspace tests
         run: cargo test --workspace --offline
 
