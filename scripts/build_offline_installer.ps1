@@ -16,7 +16,13 @@ try {
     Pop-Location
 }
 
-$installer = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" | Select-Object -First 1
+$installer = $null
+foreach ($candidate in @("target/release/bundle/nsis", "src-tauri/target/release/bundle/nsis")) {
+    if (Test-Path $candidate) {
+        $installer = Get-ChildItem -Path $candidate -Filter "*.exe" | Select-Object -First 1
+        if ($installer) { break }
+    }
+}
 if (-not $installer) { throw "NSIS installer was not produced" }
 New-Item -ItemType Directory -Force -Path "dist" | Out-Null
 Copy-Item $installer.FullName "dist/"
