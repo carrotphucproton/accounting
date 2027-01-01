@@ -9,3 +9,5 @@ samples/large_200k.xlsx
 /fuzz/artifacts
 /fuzz/coverage
 /fuzz/corpus
+
+spikes/evidence/dumps/large_200k.xlsx.json
