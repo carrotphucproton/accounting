@@ -471,9 +471,20 @@ fn ensure_destination_allowed(plan: &ExportPlan, dest: &Destination) -> Result<(
     Ok(())
 }
 
+fn strip_verbatim(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    path
+}
+
 fn normalize_path(path: &Path) -> PathBuf {
     if let Ok(canonical) = std::fs::canonicalize(path) {
-        return canonical;
+        return strip_verbatim(canonical);
     }
     let absolute = if path.is_absolute() {
         path.to_path_buf()
@@ -485,7 +496,7 @@ fn normalize_path(path: &Path) -> PathBuf {
     if let (Some(parent), Some(name)) = (absolute.parent(), absolute.file_name())
         && let Ok(parent) = std::fs::canonicalize(parent)
     {
-        return parent.join(name);
+        return strip_verbatim(parent).join(name);
     }
     absolute
 }
